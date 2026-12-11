@@ -1,0 +1,17 @@
+# IDS GV-51FxCP-C ceiling RGB cameras: 4x4 transform marker frame -> robot wbase (m) per camera serial
+# (camera_calibration/scripts/calib_2d_robot_base.py: from the 4 marker corners touched with the robot tool tip)
+#
+# TEMPLATE: the entries below are placeholders (all values 0, serials 4110000001 / 4110000002) and hold no
+# calibration. Calibrate every camera of your cell with calib_2d_robot_base.py: it writes the entry of that serial
+# here and keeps the others; delete the placeholder entries afterwards. ids_2d_target_pub.py stops at the start
+# when a camera of the register has no entry or a placeholder entry (see camera_calibration/README.md).
+'4110000001':
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]
+'4110000002':
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]
+- [0.0, 0.0, 0.0, 0.0]

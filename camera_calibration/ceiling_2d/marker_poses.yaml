@@ -1,0 +1,45 @@
+# IDS GV-51FxCP-C ceiling RGB cameras: pose of the floor ArUco marker per camera serial (camera_calibration/scripts/calib_2d_marker_pose.py; 6X6_250 id 23)
+# transform: 4x4 T_cam_marker (marker in camera frame, m); rvec/tvec: same pose as OpenCV Rodrigues vector / translation
+#
+# TEMPLATE: the entries below are placeholders (all values 0, serials 4110000001 / 4110000002) and hold no
+# calibration. Calibrate every camera of your cell with calib_2d_marker_pose.py: it writes the entry of that serial
+# here and keeps the others; delete the placeholder entries afterwards. ids_2d_target_pub.py stops at the start
+# when a camera of the register has no entry or a placeholder entry (see camera_calibration/README.md).
+'4110000001':
+  dictionary: 6X6_250
+  marker_id: 23
+  marker_size: 0.0
+  num_samples: 0
+  pose_convention: marker in camera frame (T_cam_marker)
+  rotation_matrix:
+  - [0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0]
+  rvec: [0.0, 0.0, 0.0]
+  serial_number: '4110000001'
+  transform:
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  tvec: [0.0, 0.0, 0.0]
+  tvec_std: [0.0, 0.0, 0.0]
+'4110000002':
+  dictionary: 6X6_250
+  marker_id: 23
+  marker_size: 0.0
+  num_samples: 0
+  pose_convention: marker in camera frame (T_cam_marker)
+  rotation_matrix:
+  - [0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0]
+  rvec: [0.0, 0.0, 0.0]
+  serial_number: '4110000002'
+  transform:
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  - [0.0, 0.0, 0.0, 0.0]
+  tvec: [0.0, 0.0, 0.0]
+  tvec_std: [0.0, 0.0, 0.0]

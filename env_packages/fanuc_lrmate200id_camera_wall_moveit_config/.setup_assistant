@@ -1,0 +1,8 @@
+# Read by MoveItConfigsBuilder at startup (silences "Cannot infer URDF/SRDF").
+# The launch file sets the actual robot description explicitly.
+moveit_setup_assistant_config:
+  URDF:
+    package: fanuc_lrmate200id_camera_wall_moveit_config
+    relative_path: config/lrmate200id_wall_camera.urdf.xacro
+  SRDF:
+    relative_path: config/lrmate200id_wall_camera.srdf

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>fanuc_lrmate200id_camera_wall_moveit_config</name>
+  <version>0.1.0</version>
+  <description>MoveIt 2 configuration for the FANUC LR Mate 200iD in wall mounting at the portal frame, with the 3D camera (IDS Nion, hinge 90 deg) on the flange, used with fanuc_moveit_config's template launch.</description>
+  <maintainer email="github@toennies-ai.de">Tönnies AI Solutions GmbH</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>fanuc_lrmate_description</exec_depend>
+  <exec_depend>fanuc_lrmate200id_camera_wall_description</exec_depend>
+  <exec_depend>fanuc_hardware_interface</exec_depend>
+  <exec_depend>fanuc_moveit_config</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>moveit_kinematics</exec_depend>
+  <exec_depend>moveit_planners_ompl</exec_depend>
+  <exec_depend>moveit_ros_move_group</exec_depend>
+  <exec_depend>moveit_ros_visualization</exec_depend>
+  <exec_depend>moveit_simple_controller_manager</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

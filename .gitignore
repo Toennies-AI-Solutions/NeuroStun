@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+.vscode/
+docs/license_audit/
+# Windows "downloaded" markers
+*:Zone.Identifier
+
+# RTM models: the ONNX files and their .json configs stay local
+ids_publishers/models/*.onnx
+ids_publishers/models/*.json
+
+# uv environment of the repository (rebuilt with: cd ~/NeuroStun && uv sync)
+.venv/
+
+# hand-eye calibration images, poses and intrinsics.yaml (camera_calibration/README.md, Calibrate)
+camera_calibration/scripts/images/
+
+# debug/: only the scripts are tracked; all recordings (rosbags, GUI videos, follower logs, timing CSVs) go into
+# debug/logs/ and are not tracked
+debug/logs/
+debug/*
+!debug/*.py
+# macOS
+.DS_Store

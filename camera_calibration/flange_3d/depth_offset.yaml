@@ -1,0 +1,14 @@
+# Depth offset of the IDS Nion 3D camera on the flange.
+#
+# EXAMPLE value of the reference cell: measure your own with ../../tools/depth_offset_check.py
+# (ArUco marker, depth plane fit inside the marker) and enter the suggested value here.
+#
+# offset = depth from the depth map - real distance camera -> marker (ArUco pose), along the optical axis.
+# The correction is added to every depth value: depth_corrected = depth + depth_offset_mm.
+# Read at startup by ../../ids_publishers/ids_3d_target_pub.py as the default of --depth-offset.
+#
+# Cause: the camera runs with Scan3dOutputMode = UncalibratedC, so the factory extrinsics of the 3D data
+# (stored in the camera's LensCalibrationData, write-protected) are not applied; the offset is therefore
+# corrected in software.
+
+depth_offset_mm: -21.0

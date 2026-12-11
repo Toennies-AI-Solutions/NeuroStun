@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+  Table top (plane) below the robot, as a plate.
+  Frame ${name}: centre of the table surface, Z up. The plate lies below it (thickness).
+  height = height of the surface above the floor, size_x/y/thickness in m.
+-->
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <xacro:macro name="table_plane" params="name parent x y height size_x size_y thickness">
+    <link name="${name}">
+      <visual>
+        <origin xyz="0 0 ${-thickness/2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${thickness}" />
+        </geometry>
+        <material name="${name}_color">
+          <color rgba="0.80 0.60 0.30 0.6" />
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${-thickness/2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${thickness}" />
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${parent}_to_${name}" type="fixed">
+      <parent link="${parent}" />
+      <child link="${name}" />
+      <origin xyz="${x} ${y} ${height}" rpy="0 0 0" />
+    </joint>
+  </xacro:macro>
+</robot>

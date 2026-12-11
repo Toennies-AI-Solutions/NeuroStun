@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<!--
+  Box on the floor. Frame ${name}: centre of the bottom face, Z up.
+  size_x/y/z in m.
+-->
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <xacro:macro name="floor_box" params="name parent size_x size_y size_z *origin">
+    <link name="${name}">
+      <visual>
+        <origin xyz="0 0 ${size_z/2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${size_z}" />
+        </geometry>
+        <material name="${name}_color">
+          <color rgba="0.80 0.60 0.30 1.0" />
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${size_z/2}" rpy="0 0 0" />
+        <geometry>
+          <box size="${size_x} ${size_y} ${size_z}" />
+        </geometry>
+      </collision>
+    </link>
+
+    <joint name="${parent}_to_${name}" type="fixed">
+      <parent link="${parent}" />
+      <child link="${name}" />
+      <xacro:insert_block name="origin" />
+    </joint>
+  </xacro:macro>
+
+  <!-- 2D ceiling cameras as boxes rgb_camera_1, rgb_camera_2, ... (8 x 8 x 10 cm, frame = lens = centre of the
+       underside), one per lens position [x, y, z] (m, in parent) of the list positions -->
+  <xacro:macro name="ceiling_cameras" params="parent positions index:=1">
+    <xacro:if value="${len(positions) > 0}">
+      <xacro:floor_box name="rgb_camera_${index}" parent="${parent}" size_x="0.08" size_y="0.08" size_z="0.10">
+        <origin xyz="${' '.join(str(v) for v in positions[0])}" rpy="0 0 0" />
+      </xacro:floor_box>
+      <xacro:ceiling_cameras parent="${parent}" positions="${positions[1:]}" index="${index + 1}" />
+    </xacro:if>
+  </xacro:macro>
+</robot>

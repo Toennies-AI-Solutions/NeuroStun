@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!-- Modified from FANUC fanuc_driver v2.4.0, fanuc_hardware_interface/config/6dof_robot_mock_ros2_control_macro.xacro
+     (Apache-2.0); changed by Tönnies AI Solutions GmbH, 2026: reduced to the mock system of this cell, start pose as
+     initial_value per joint.
+     SPDX-FileCopyrightText: 2025, FANUC America Corporation
+     SPDX-FileCopyrightText: 2025, FANUC CORPORATION
+     SPDX-License-Identifier: Apache-2.0 -->
+<!-- Mock-only ros2_control definition. Start pose = tracking_start_camera of the wall cell: 3D camera looking
+     straight down, 300 mm above the neck height (table 0.680 m + 180 mm) at world x 0, y 0.60; joint limit margin
+     20.0 deg, J5 34.6 deg (clear of the wrist singularity). Same values as the SRDF.
+     The physical-robot control macro remains the FANUC-provided one. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <xacro:macro name="tracking_mock_robot_control" params="name prefix=''">
+    <ros2_control name="${name}" type="system">
+      <joint name="${prefix}J1">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.031233</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${prefix}J2">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">-0.233883</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${prefix}J3">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">-0.873113</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${prefix}J4">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">-0.06614</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${prefix}J5">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">0.603185</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="${prefix}J6">
+        <command_interface name="position"/>
+        <state_interface name="position"><param name="initial_value">-0.214654</param></state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+      <!-- status as with the real FANUC driver, so the joint_trajectory_controller
+           (ScaledJointTrajectoryController) can be activated in the mock too
+           (MoveIt Plan & Execute, move_to_start). -->
+      <gpio name="Status">
+        <state_interface name="collaborative_speed_scaling"><param name="initial_value">1.0</param></state_interface>
+        <state_interface name="motion_possible"><param name="initial_value">1.0</param></state_interface>
+      </gpio>
+      <hardware>
+        <plugin>mock_components/GenericSystem</plugin>
+        <param name="state_following_offset">0.0</param>
+        <param name="calculate_dynamics">true</param>
+      </hardware>
+    </ros2_control>
+  </xacro:macro>
+</robot>

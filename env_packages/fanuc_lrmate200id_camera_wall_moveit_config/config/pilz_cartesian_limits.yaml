@@ -1,0 +1,7 @@
+# Required by MoveItConfigsBuilder (MoveIt 2 Jazzy) even when the Pilz
+# LIN/CIRC planner is not selected.  Conservative values for mock testing.
+cartesian_limits:
+  max_trans_vel: 0.20
+  max_trans_acc: 0.40
+  max_trans_dec: -0.40
+  max_rot_vel: 0.50

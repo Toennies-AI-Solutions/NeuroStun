@@ -1,0 +1,170 @@
+# SPDX-FileCopyrightText: 2026 Tönnies AI Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensing of every file in this repository (REUSE specification).
+# No blanket wildcard: a new file is added here or carries its own SPDX header.
+# External dependencies are not relicensed by this file.
+
+version = 1
+SPDX-PackageName = "NeuroStun"
+SPDX-PackageSupplier = "Organization: Tönnies AI Solutions GmbH"
+
+# Project source and documentation.
+[[annotations]]
+path = [
+    ".gitignore",
+    "CONTRIBUTING.md",
+    "NOTICE",
+    "README.md",
+    "SECURITY.md",
+    "camera_calibration/README.md",
+    "camera_calibration/scripts/calib_2d_intrinsics.py",
+    "camera_calibration/scripts/hand_eye_calib.py",
+    "cell_config.py",
+    "config.yaml",
+    "debug/analyze_bag.py",
+    "debug/debug_log.py",
+    "debug/make_video.py",
+    "debug/replay_bag.py",
+    "debug/tracking_metrics.py",
+    "docs/GETTING_STARTED.md",
+    "docs/RUNNING.md",
+    "docs/licenses/THIRD_PARTY_LICENSES.md",
+    "env_packages/custom_msgs/CMakeLists.txt",
+    "env_packages/custom_msgs/msg/TargetPoint.msg",
+    "env_packages/custom_msgs/msg/TargetPoints.msg",
+    "env_packages/custom_msgs/package.xml",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/CMakeLists.txt",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/README.md",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/launch/view_lrmate200id_wall_camera.launch.py",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/package.xml",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/urdf/box_macro.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/urdf/camera_90_macro.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/urdf/lrmate200id_wall_camera.urdf.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/urdf/table_macro.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/urdf/wall_mount_macro.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/.setup_assistant",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/CMakeLists.txt",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/README.md",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/joint_limits.yaml",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/lrmate200id_wall_camera.srdf",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/lrmate200id_wall_camera.urdf.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/pilz_cartesian_limits.yaml",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/lrmate200id_camera_wall_moveit.launch.py",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/package.xml",
+    "follow.sh",
+    "ids_publishers/README.md",
+    "ids_publishers/ids_2d_target_pub.py",
+    "ids_publishers/ids_3d_target_pub.py",
+    "ids_publishers/lib/__init__.py",
+    "ids_publishers/lib/cv_utils.py",
+    "ids_publishers/lib/gui_recorder.py",
+    "ids_publishers/lib/onnx_base_runner.py",
+    "ids_publishers/lib/onnx_rtmdet_model.py",
+    "ids_publishers/lib/onnx_rtmpose_model.py",
+    "ids_publishers/lib/raw_recorder.py",
+    "ids_publishers/lib/shm_utils.py",
+    "kinematics/README.md",
+    "kinematics/inverse_kinematics_wall.py",
+    "pyproject.toml",
+    "ruckig/README.md",
+    "ruckig/follow_target.py",
+    "ruckig/follow_target_orientation.py",
+    "ruckig_kalman/follow_target_orientation.py",
+    "ruckig_kalman/kalman.py",
+    "tests/test_follower.py",
+    "tests/test_kalman.py",
+    "tests/test_kinematics.py",
+    "tools/actual_position.py",
+    "tools/capture_3d_frames.py",
+    "tools/depth_offset_check.py",
+    "tools/show_reach.py",
+    "tools/sim_servo_1axis.py",
+    "uv.lock",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2026 Tönnies AI Solutions GmbH"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# FANUC configuration files; retain the existing upstream copyright notices.
+[[annotations]]
+path = [
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/kinematics.yaml",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/moveit_controllers.yaml",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/ompl_planning.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2025 FANUC America Corporation", "2025 FANUC CORPORATION"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# FANUC mock launch with documented project modifications.
+[[annotations]]
+path = [
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/fanuc_mock_control.launch.py",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2025 FANUC America Corporation", "2025 FANUC CORPORATION", "2026 Tönnies AI Solutions GmbH"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# FANUC launch files with documented project modifications.
+[[annotations]]
+path = [
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/fanuc_physical_control.launch.py",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/moveit_template.launch.py",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2025-2026 FANUC America Corporation", "2025-2026 FANUC CORPORATION", "2026 Tönnies AI Solutions GmbH"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# FANUC-derived files without upstream per-file SPDX headers; project-level attribution.
+[[annotations]]
+path = [
+    "env_packages/fanuc_lrmate200id_camera_wall_description/rviz/view_lrmate200id_wall_camera.rviz",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/ros2_controllers.yaml",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/tracking_mock_ros2_control_macro.xacro",
+    "env_packages/fanuc_lrmate200id_camera_wall_moveit_config/rviz/view_robot.rviz",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["FANUC America Corporation", "FANUC CORPORATION", "2026 Tönnies AI Solutions GmbH"]
+SPDX-License-Identifier = "Apache-2.0"
+
+# Own CAD meshes of the cell (portal frame, wall bracket, camera holder, 3D camera, laser holder).
+# STL files cannot carry a license header.
+[[annotations]]
+path = [
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/camera_3d.stl",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/camera_holder_top.stl",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/laser_c011g_holder.stl",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/portal_frame_small_robot.stl",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/wall_bracket_small_robot.stl",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Tönnies AI Solutions GmbH"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Calibration files (templates and example values of the reference cell) and the 2D calibration scripts.
+[[annotations]]
+path = [
+    "camera_calibration/ceiling_2d/cam_intrinsics.yaml",
+    "camera_calibration/ceiling_2d/marker_poses.yaml",
+    "camera_calibration/ceiling_2d/robo_base_transformations.yaml",
+    "camera_calibration/flange_3d/depth_offset.yaml",
+    "camera_calibration/flange_3d/hand_eye_result.yaml",
+    "camera_calibration/scripts/calib_2d_marker_pose.py",
+    "camera_calibration/scripts/calib_2d_robot_base.py",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Tönnies AI Solutions GmbH"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Media: recorded, drawn and edited in-house (video and poster carry the company logo; the diagram contains only own drawings).
+[[annotations]]
+path = [
+    "docs/media/avatar-placeholder.svg",
+    "docs/media/benchmarking.mp4",
+    "docs/media/benchmarking_poster.jpg",
+    "docs/media/system_overview.drawio.svg",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Tönnies AI Solutions GmbH"
+SPDX-License-Identifier = "Apache-2.0"

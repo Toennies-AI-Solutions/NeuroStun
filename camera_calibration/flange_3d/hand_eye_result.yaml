@@ -1,0 +1,25 @@
+# Hand-eye calibration of the IDS Nion 3D camera on the flange: T_flange <- camera_optical.
+#
+# EXAMPLE values of the reference cell, the same as optical_xyz / optical_rpy in the cell model
+# (../../env_packages/fanuc_lrmate200id_camera_wall_description/urdf/camera_90_macro.xacro), so the simulation
+# and the tests run as shipped. Replace them with your own calibration: ../scripts/hand_eye_calib.py writes this
+# file (it also adds the marker position in wbase, the RMS reprojection error and the number of images); then
+# copy xyz_m / rpy_rad into the xacro and rebuild it.
+#
+# Read at start by ../../kinematics/inverse_kinematics_wall.py (xyz_m, rpy_rad); ../../ruckig/follow_target.py
+# compares them with the cell model in TF and stops if they differ.
+parent: fanuc_flange
+child: camera_optical
+xyz_m:
+- 0.008062
+- 0.004584
+- 0.184857
+rpy_rad:
+- -0.030646
+- -0.021741
+- -2.623736
+quat_xyzw:
+- 0.01443
+- -0.012028
+- 0.966537
+- -0.255839

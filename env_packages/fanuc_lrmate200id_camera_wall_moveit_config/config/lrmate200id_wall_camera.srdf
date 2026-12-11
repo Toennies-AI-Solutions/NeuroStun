@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MoveIt semantic description: LR Mate 200iD wall-mounted on the portal frame, table
+     below it, 3D camera on the flange (centred in front of the flange). Matches
+     config/lrmate200id_wall_camera.urdf.xacro.
+     Collision pairs: measured with the moveit_setup_assistant collisions_updater (Adjacent / Default),
+     but ONLY what can never collide geometrically or is rigidly connected is switched off. The "Never" results of
+     the sampling for arm against cell are NOT taken over: random joint poses rarely point down, the tool reported
+     e.g. J4..J6 and the camera against the table as "Never", although they do reach it.
+     No virtual_joint: the URDF already has "world" as its root.
+     The link lower_ceiling only exists with lower_ceiling:=true (upper_ceiling always) (otherwise the warning "Link ... is not known",
+     harmless). -->
+<robot name="lrmate200id">
+  <group name="manipulator">
+    <chain base_link="base_link" tip_link="flange"/>
+  </group>
+  <group name="tool0">
+    <link name="flange"/>
+  </group>
+  <group_state name="home" group="manipulator">
+    <joint name="J1" value="0"/>
+    <joint name="J2" value="0"/>
+    <joint name="J3" value="0"/>
+    <joint name="J4" value="0"/>
+    <joint name="J5" value="0"/>
+    <joint name="J6" value="0"/>
+  </group_state>
+  <!-- start pose wall, FLANGE POINTING STRAIGHT DOWN, 1.24 m above the floor (560 mm above the table) at world
+       x 0, y 0.45 (centre of the reachable area), yaw -160 deg. Joint margin 31 deg, J5 67.1 deg. Calculated with
+       kinematics/inverse_kinematics_wall.py (analytic + wall transform). -->
+  <group_state name="tracking_start" group="manipulator">
+    <joint name="J1" value="0.0"/>
+    <joint name="J2" value="0.490775"/>
+    <joint name="J3" value="-0.680782"/>
+    <joint name="J4" value="0.0"/>
+    <joint name="J5" value="1.171557"/>
+    <joint name="J6" value="1.919862"/>
+  </group_state>
+  <!-- start pose wall, CAMERA POINTING STRAIGHT DOWN, 300 mm above the neck height (table 0.680 m + 180 mm) at
+       world x 0, y 0.60. Joint margin 20.0 deg, J5 34.6 deg. The same
+       values as tracking_mock_ros2_control_macro.xacro (start in the mock). -->
+  <group_state name="tracking_start_camera" group="manipulator">
+    <joint name="J1" value="0.031233"/>
+    <joint name="J2" value="-0.233883"/>
+    <joint name="J3" value="-0.873113"/>
+    <joint name="J4" value="-0.06614"/>
+    <joint name="J5" value="0.603185"/>
+    <joint name="J6" value="-0.214654"/>
+  </group_state>
+  <end_effector name="tool0" parent_link="flange" group="manipulator"/>
+
+  <!-- robot-internal pairs: MoveIt Setup Assistant (in-house), sampling of 20000 states; confirmed by collisions_updater -->
+  <disable_collisions link1="J1_link" link2="J2_link" reason="Adjacent"/>
+  <disable_collisions link1="J1_link" link2="J3_link" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="base_link" reason="Adjacent"/>
+  <disable_collisions link1="J2_link" link2="J3_link" reason="Adjacent"/>
+  <disable_collisions link1="J2_link" link2="J5_link" reason="Never"/>
+  <disable_collisions link1="J2_link" link2="J6_link" reason="Never"/>
+  <disable_collisions link1="J3_link" link2="J4_link" reason="Adjacent"/>
+  <disable_collisions link1="J3_link" link2="J5_link" reason="Never"/>
+  <disable_collisions link1="J3_link" link2="J6_link" reason="Never"/>
+  <disable_collisions link1="J4_link" link2="J5_link" reason="Adjacent"/>
+  <disable_collisions link1="J5_link" link2="J6_link" reason="Adjacent"/>
+  <!-- J2-J4 and J4-J6: the FANUC collision meshes are convex hulls and touch from J3 -44 deg or J5 118 deg on,
+       the real links do not; the FANUC joint limits prevent real contact. -->
+  <disable_collisions link1="J2_link" link2="J4_link" reason="User"/>
+  <disable_collisions link1="J4_link" link2="J6_link" reason="User"/>
+
+  <!-- cell: fixed parts among each other (all rigid on world) -->
+  <disable_collisions link1="portal_frame" link2="wall_bracket" reason="Adjacent"/>
+  <disable_collisions link1="portal_frame" link2="table" reason="Adjacent"/>
+  <disable_collisions link1="table" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="lower_ceiling" link2="portal_frame" reason="Adjacent"/>
+  <disable_collisions link1="upper_ceiling" link2="portal_frame" reason="Adjacent"/>
+  <disable_collisions link1="lower_ceiling" link2="upper_ceiling" reason="Never"/>
+  <disable_collisions link1="lower_ceiling" link2="table" reason="Never"/>
+  <disable_collisions link1="upper_ceiling" link2="table" reason="Never"/>
+  <disable_collisions link1="lower_ceiling" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="upper_ceiling" link2="wall_bracket" reason="Never"/>
+  <!-- robot foot: screwed to the wall bracket (contact face), rests against the cross beam (Default: touches the
+       frame already in the zero pose) -->
+  <disable_collisions link1="base_link" link2="wall_bracket" reason="Adjacent"/>
+  <disable_collisions link1="base_link" link2="portal_frame" reason="Default"/>
+  <disable_collisions link1="base_link" link2="table" reason="Never"/>
+  <disable_collisions link1="base_link" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="base_link" link2="upper_ceiling" reason="Never"/>
+  <!-- J1 turns about the horizontal axis out of the wall, stays at the foot (|r| < 0.15 m around the axis) -->
+  <disable_collisions link1="J1_link" link2="portal_frame" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="table" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="upper_ceiling" reason="Never"/>
+  <!-- upper arm: J2 axis about 1.0 m above the table (1.688 - 0.680), upper arm 0.33 m + housing -> never reaches the table -->
+  <disable_collisions link1="J2_link" link2="table" reason="Never"/>
+  <!-- actively checked (can really collide): J2_link against portal_frame, wall_bracket, lower_ceiling, upper_ceiling;
+       J3..J6_link, camera_holder, camera against portal_frame, wall_bracket, table, lower_ceiling, upper_ceiling -->
+
+  <!-- RGB cameras: static, lens 2.00 m above the floor at x -+0.35, y 0.40; never against the fixed
+       parts, the foot and J1 (turns at the wall, stays below 1.85 m). Actively checked: J2..J6_link and the flange
+       camera. -->
+  <disable_collisions link1="rgb_camera_1" link2="portal_frame" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="table" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="upper_ceiling" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="base_link" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="J1_link" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="portal_frame" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="table" reason="Never"/>
+  <!-- safety layer table_margin: as table -->
+  <disable_collisions link1="table" link2="table_margin" reason="Adjacent"/>
+  <disable_collisions link1="portal_frame" link2="table_margin" reason="Adjacent"/>
+  <disable_collisions link1="table_margin" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="lower_ceiling" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="upper_ceiling" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="base_link" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="J1_link" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="J2_link" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="upper_ceiling" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="base_link" reason="Never"/>
+  <disable_collisions link1="rgb_camera_2" link2="J1_link" reason="Never"/>
+  <disable_collisions link1="rgb_camera_1" link2="rgb_camera_2" reason="Never"/>
+
+  <!-- 3D camera on the flange: rigid on the flange, so always the same relative to J6_link -->
+  <disable_collisions link1="camera" link2="camera_holder" reason="Adjacent"/>
+  <disable_collisions link1="J6_link" link2="camera_holder" reason="Adjacent"/>
+  <disable_collisions link1="J6_link" link2="camera" reason="Never"/>
+  <!-- camera_holder (upper U, on the flange, independent of the hinge angle) against J5_link: distance constant
+       5.6 mm for every J5/J6, never contact -->
+  <disable_collisions link1="J5_link" link2="camera_holder" reason="Never"/>
+  <!-- actively checked: camera against J1..J5_link, camera_holder against J1..J4_link -->
+
+  <!-- line laser with holder below the camera: rigid on the camera, the block lies against it -->
+  <disable_collisions link1="camera" link2="laser" reason="Adjacent"/>
+  <disable_collisions link1="camera_holder" link2="laser" reason="Never"/>
+  <disable_collisions link1="J6_link" link2="laser" reason="Never"/>
+  <!-- actively checked: laser against J1..J5_link and all fixed parts (table, frame, ceiling, ...) -->
+</robot>

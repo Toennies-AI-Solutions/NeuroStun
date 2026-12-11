@@ -1,0 +1,163 @@
+<?xml version="1.0"?>
+<!--
+  Camera holder with the 3D camera (IDS Nion) on the flange of the wall cell: the camera hangs below the hinge,
+  centred in front of the flange, lens along the flange axis; the sheet with the camera hangs on the hinge bolt (nut
+  side), the connector with the white cable boot points up to the hinge.
+
+  camera_optical: from the hand-eye calibration (camera_calibration/scripts/hand_eye_calib.py, 11 poses, ArUco
+  268 mm, rms 1.93 px, marker position over all images 1.8 mm mean, 2.9 mm max;
+  camera_calibration/flange_3d/hand_eye_result.yaml): optical centre 8.1 / 4.6 mm beside the flange axis, 185 mm in
+  front of the flange, viewing direction 2.2 deg off the tool axis; image rotation -150.3 deg. After a new
+  calibration, copy its result into optical_xyz / optical_rpy below.
+
+  Only camera_optical is calibrated; the rest is display / collision:
+    - camera_holder: upper U with sleeve and hinge bolt on the flange face (CAD file of the hinge sheet), turned about
+      the flange axis by "rotation" (-59.21 deg = +30.79 - 90; ASSUMED, not measured).
+    - camera: camera housing, hung on camera_optical (optical centre 14.6 mm behind the housing front), so it follows
+      every new calibration. Frame: X = viewing direction, Y = hinge axis, housing x 0.010 .. 0.094,
+      y -0.030 .. 0.030, z 0.032 .. 0.092; the hinge is at x -0.056, z 0.069.
+    - Collision below the hinge: ONE box around the sheet, the cable boot with cable and the camera, from the hinge
+      sleeve to the housing front (not further towards the table); the sheet dimensions are estimated from a photo
+      and generous. The green cable loop at the side is not modelled. The box is collision only; displayed are the
+      camera (mesh) and the sheet (on -Y: on the camera with 4 screws, a strip to the hinge below, bent over the top
+      of the camera), dimensions estimated from a photo (display only); cable boot and cable not displayed.
+    - camera_tool: centre of the housing front (Z = viewing direction).
+    - laser: line laser DECTEAM C011G with the printed camera block and rocker (23.52 deg), our CAD model (mm) as
+      meshes/visual/laser_c011g_holder.stl, display and collision.
+      Frame laser = centre of the front edge of the block underside (STL x 563.4, y -32.6, z 725), axes as in the
+      STL. The block underside lies against the camera underside (frame camera z 0.032), centred across (STL x =
+      -Y camera, 58 mm wide), the laser leans forward (STL -y = viewing direction). ESTIMATED (photos): front edge
+      of the block 22 mm behind the housing front (laser_xyz x 0.0724).
+
+  The only place for these values: used by urdf/lrmate200id_wall_camera.urdf.xacro and by
+  fanuc_lrmate200id_camera_wall_moveit_config. The link names must match the SRDF.
+-->
+<robot xmlns:xacro="http://wiki.ros.org/xacro">
+  <xacro:macro name="camera_90" params="prefix:='' parent:=fanuc_flange">
+    <xacro:property name="mesh_path" value="package://fanuc_lrmate200id_camera_wall_description/meshes/visual" />
+    <xacro:property name="rotation" value="${radians(-59.21)}" />
+    <xacro:property name="optical_xyz" value="0.008062 0.004584 0.184857" />
+    <xacro:property name="optical_rpy" value="-0.030646 -0.021741 -2.623736" />
+    <!-- camera_optical -> camera (housing) -->
+    <xacro:property name="housing_xyz" value="0.003140 0.064855 -0.077993" />
+    <xacro:property name="housing_rpy" value="2.451141 -1.530426 -0.855584" />
+    <!-- camera mesh in the frame camera: origin = centre of the front -->
+    <xacro:property name="camera_xyz" value="0.0944 0 0.062" />
+    <xacro:property name="camera_rpy" value="${pi/2} 0 ${pi/2}" />
+    <!-- box below the hinge (frame camera): x -0.070 .. 0.0944, y -0.045 .. 0.035, z 0.025 .. 0.100 -->
+    <xacro:property name="holder_xyz" value="0.0122 -0.005 0.0625" />
+    <xacro:property name="holder_size" value="0.1644 0.080 0.075" />
+    <!-- laser with holder (frame camera): front edge of the block underside, x ESTIMATED -->
+    <xacro:property name="laser_xyz" value="0.0724 0 0.032" />
+    <xacro:property name="laser_rpy" value="${pi} 0 ${-pi/2}" />
+
+    <!-- upper U with sleeve and hinge bolt, on the flange face -->
+    <link name="${prefix}camera_holder">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <geometry><mesh filename="${mesh_path}/camera_holder_top.stl" scale="0.001 0.001 0.001" /></geometry>
+        <material name="camera_holder_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.00125" rpy="0 0 0" />
+        <geometry><box size="0.040 0.060 0.0025" /></geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 0.02875 0.030" rpy="0 0 0" />
+        <geometry><box size="0.040 0.0025 0.060" /></geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 -0.02875 0.030" rpy="0 0 0" />
+        <geometry><box size="0.040 0.0025 0.060" /></geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 0 0.040" rpy="${pi/2} 0 0" />
+        <geometry><cylinder radius="0.0125" length="0.050" /></geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 -0.001 0.040" rpy="${pi/2} 0 0" />
+        <geometry><cylinder radius="0.009" length="0.078" /></geometry>
+      </collision>
+    </link>
+    <joint name="${prefix}${parent}_to_camera_holder" type="fixed">
+      <parent link="${prefix}${parent}" />
+      <child link="${prefix}camera_holder" />
+      <origin xyz="0 0 0" rpy="0 0 ${rotation}" />
+    </joint>
+
+    <!-- calibrated: optical centre of the intensity image, directly on the flange -->
+    <link name="${prefix}camera_optical" />
+    <joint name="${prefix}${parent}_to_camera_optical" type="fixed">
+      <parent link="${prefix}${parent}" />
+      <child link="${prefix}camera_optical" />
+      <origin xyz="${optical_xyz}" rpy="${optical_rpy}" />
+    </joint>
+
+    <!-- below the hinge: camera, sheet and cable boot -->
+    <link name="${prefix}camera">
+      <visual>
+        <origin xyz="${camera_xyz}" rpy="${camera_rpy}" />
+        <geometry><mesh filename="${mesh_path}/camera_3d.stl" scale="0.001 0.001 0.001" /></geometry>
+        <material name="camera_black"><color rgba="0.15 0.15 0.17 1" /></material>
+      </visual>
+      <!-- sheet on -Y (display only, estimated from a photo): on the camera (4 screws) x 0.030 .. 0.094,
+           z 0.040 .. 0.092; strip to the hinge below x -0.060 .. 0.030, z 0.022 .. 0.047; tab up to the
+           hinge eye x -0.070 .. -0.045, z 0.022 .. 0.080 -->
+      <visual>
+        <origin xyz="0.062 -0.031 0.066" rpy="0 0 0" />
+        <geometry><box size="0.064 0.002 0.052" /></geometry>
+        <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
+      </visual>
+      <visual>
+        <origin xyz="-0.015 -0.031 0.0345" rpy="0 0 0" />
+        <geometry><box size="0.090 0.002 0.025" /></geometry>
+        <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
+      </visual>
+      <visual>
+        <origin xyz="-0.0575 -0.031 0.051" rpy="0 0 0" />
+        <geometry><box size="0.025 0.002 0.058" /></geometry>
+        <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
+      </visual>
+      <!-- ... and bent over the top of the camera: x 0.030 .. 0.094 -->
+      <visual>
+        <origin xyz="0.062 -0.001 0.093" rpy="0 0 0" />
+        <geometry><box size="0.064 0.062 0.002" /></geometry>
+        <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
+      </visual>
+      <collision>
+        <origin xyz="${holder_xyz}" rpy="0 0 0" />
+        <geometry><box size="${holder_size}" /></geometry>
+      </collision>
+    </link>
+    <joint name="${prefix}camera_optical_to_camera" type="fixed">
+      <parent link="${prefix}camera_optical" />
+      <child link="${prefix}camera" />
+      <origin xyz="${housing_xyz}" rpy="${housing_rpy}" />
+    </joint>
+
+    <!-- line laser with the printed holder (block + rocker), below the camera -->
+    <link name="${prefix}laser">
+      <visual>
+        <origin xyz="-0.5634 0.0326 -0.725" rpy="0 0 0" />
+        <geometry><mesh filename="${mesh_path}/laser_c011g_holder.stl" scale="0.001 0.001 0.001" /></geometry>
+        <material name="laser_teal"><color rgba="0.10 0.55 0.60 1" /></material>
+      </visual>
+      <collision>
+        <origin xyz="-0.5634 0.0326 -0.725" rpy="0 0 0" />
+        <geometry><mesh filename="${mesh_path}/laser_c011g_holder.stl" scale="0.001 0.001 0.001" /></geometry>
+      </collision>
+    </link>
+    <joint name="${prefix}camera_to_laser" type="fixed">
+      <parent link="${prefix}camera" />
+      <child link="${prefix}laser" />
+      <origin xyz="${laser_xyz}" rpy="${laser_rpy}" />
+    </joint>
+
+    <link name="${prefix}camera_tool" />
+    <joint name="${prefix}camera_to_camera_tool" type="fixed">
+      <parent link="${prefix}camera" />
+      <child link="${prefix}camera_tool" />
+      <origin xyz="${camera_xyz}" rpy="0 ${pi/2} 0" />
+    </joint>
+  </xacro:macro>
+</robot>

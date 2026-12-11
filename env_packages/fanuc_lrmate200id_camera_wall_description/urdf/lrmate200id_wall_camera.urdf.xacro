@@ -1,0 +1,98 @@
+<?xml version="1.0"?>
+<!--
+  Our cell: LR Mate 200iD wall-mounted on the wall bracket below the cross beam of the portal frame, table below it,
+  camera holder with the 3D camera on the flange.
+
+  Built from the parts in env_packages (values from our CAD model of the cell, unless noted):
+    - frame, wall bracket, mounting plate, ceiling: urdf/wall_mount_macro.xacro;
+      the upper ceiling (upper_ceiling) is always there, height measured; the lower ceiling (lower_ceiling) only
+      with lower_ceiling:=true
+    - robot: fanuc_lrmate_description (lrmate200id), on robot_mount
+    - table: table_plane (table_macro.xacro of this package), as a block from the floor to the surface
+      (size and height from config.yaml, 2.3 x 2.0 m, 0.680 m), frame "table" = centre of the table surface
+    - camera holder + 3D camera: camera_90_macro.xacro (camera centred in front of the flange, calibrated frame
+      camera_optical); on (camera:=false without it).
+-->
+<robot name="lrmate200id_wall_camera" xmlns:xacro="http://wiki.ros.org/xacro">
+  <xacro:include filename="$(find fanuc_lrmate_description)/urdf/lrmate200id_urdf_macro.xacro" />
+  <xacro:include filename="$(find fanuc_lrmate200id_camera_wall_description)/urdf/wall_mount_macro.xacro" />
+  <xacro:include filename="$(find fanuc_lrmate200id_camera_wall_description)/urdf/table_macro.xacro" />
+  <xacro:include filename="$(find fanuc_lrmate200id_camera_wall_description)/urdf/box_macro.xacro" />
+  <xacro:include filename="$(find fanuc_lrmate200id_camera_wall_description)/urdf/camera_90_macro.xacro" />
+
+  <!-- frame + robot shifted in z [m] (0 = CAD) -->
+  <xacro:arg name="frame_z" default="0.0" />
+  <!-- rotation of the robot about the axis of the mounting plate [rad] (0 = CAD) -->
+  <xacro:arg name="mount_roll" default="0.0" />
+  <!-- lower ceiling (lower_ceiling): off, only with lower_ceiling:=true; the upper ceiling (upper_ceiling) is always there -->
+  <xacro:arg name="lower_ceiling" default="false" />
+  <!-- camera holder + 3D camera on the flange: on; camera:=false without -->
+  <xacro:arg name="camera" default="true" />
+  <!-- cell settings from config.yaml of the repository (robot mounting, table); other file: environment
+       variable NEUROSTUN_CONFIG -->
+  <xacro:property name="cell" value="${xacro.load_yaml('$(optenv NEUROSTUN_CONFIG)' or '$(env HOME)/NeuroStun/config.yaml')}" />
+  <xacro:property name="table_height" value="${cell['table']['height']}" />
+  <xacro:property name="table_size_x" value="${cell['table']['size'][0]}" />
+  <xacro:property name="table_size_y" value="${cell['table']['size'][1]}" />
+  <!-- table: surface height and size from config.yaml; centre at table_x/y [m] -->
+  <xacro:arg name="table_x" default="0.0" />
+  <xacro:arg name="table_y" default="0.0" />
+  <!-- safety margin above the table [m] (collision box table_margin, 0 = off); default: table.safety_margin of
+       config.yaml -->
+  <xacro:arg name="table_margin" default="${cell['table']['safety_margin']}" />
+
+  <link name="world" />
+
+  <xacro:wall_mount parent="world" frame_z="$(arg frame_z)" mount_roll="$(arg mount_roll)" lower_ceiling="$(arg lower_ceiling)"
+    mount_xyz="${' '.join(str(v) for v in cell['robot']['mount_xyz'])}"
+    mount_rpy="${' '.join(str(radians(v)) for v in cell['robot']['mount_rpy_deg'])}" />
+
+  <link name="ee_link" />
+  <xacro:lrmate200id parent="robot_mount" child="ee_link">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </xacro:lrmate200id>
+
+  <!-- camera holder with the 3D camera on the flange, hinge at 90 deg (urdf/camera_90_macro.xacro, camera_optical
+       calibrated). Only with camera:=true. -->
+  <xacro:if value="$(arg camera)">
+    <xacro:camera_90 parent="fanuc_flange" />
+  </xacro:if>
+
+  <!-- table as a block down to the floor: thickness = height -->
+  <xacro:table_plane
+    name="table"
+    parent="world"
+    x="$(arg table_x)"
+    y="$(arg table_y)"
+    height="${table_height}"
+    size_x="${table_size_x}"
+    size_y="${table_size_y}"
+    thickness="${table_height}"
+  />
+
+  <!-- safety layer on the table: collision box from the table surface to table_margin above it, so
+       the robot keeps at least that distance to the table (flange-table measurements differ from the model by a
+       few mm). Frame "table" stays the real surface. table_margin:=0 switches it off. -->
+  <xacro:if value="${$(arg table_margin) > 0}">
+    <link name="table_margin">
+      <visual>
+        <origin xyz="0 0 ${$(arg table_margin) / 2}" rpy="0 0 0" />
+        <geometry><box size="${table_size_x} ${table_size_y} $(arg table_margin)" /></geometry>
+        <material name="table_margin_color"><color rgba="1.0 0.55 0.1 0.25" /></material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${$(arg table_margin) / 2}" rpy="0 0 0" />
+        <geometry><box size="${table_size_x} ${table_size_y} $(arg table_margin)" /></geometry>
+      </collision>
+    </link>
+    <joint name="table_to_table_margin" type="fixed">
+      <parent link="table" />
+      <child link="table_margin" />
+      <origin xyz="0 0 0" rpy="0 0 0" />
+    </joint>
+  </xacro:if>
+
+  <!-- 2D ceiling cameras (IDS GV-51FxCP-C), looking straight down: boxes rgb_camera_1, rgb_camera_2, ... at the
+       lens positions of config.yaml (cameras.ceiling_2d.positions; box_macro.xacro) -->
+  <xacro:ceiling_cameras parent="world" positions="${cell['cameras']['ceiling_2d']['positions']}" />
+</robot>

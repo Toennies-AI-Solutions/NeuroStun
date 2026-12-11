@@ -1,0 +1,30 @@
+[project]
+name = "neurostun"
+version = "0.1.0"
+description = "NeuroStun: target publishers (IDS 2D / 3D cameras), follower (IK + Ruckig), analysis; one environment for the whole repo"
+requires-python = ">=3.12,<3.13"   # rclpy of ROS 2 Jazzy is built for the system Python 3.12
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+    # versions = the ones tested on the development PC
+    # inference + image processing (both publishers)
+    "numpy==2.5.4",
+    "opencv-python==5.0.0.93",
+    "onnxruntime-gpu[cuda,cudnn]==1.31.1",   # extras pull in CUDA 13 + cuDNN 9
+    "pyyaml>=6.0.3",
+    # 2D and 3D publisher: camera frames from shared memory
+    "ids-shm",
+    # follower (ruckig/, ruckig_kalman/): jerk-limited trajectories; rclpy and the
+    # ROS messages come from the sourced ROS (PYTHONPATH), not from here
+    "ruckig==0.19.4",
+    # analysis (debug/, tools/): plots, fits
+    "matplotlib>=3.9",
+    "scipy>=1.14",
+]
+
+[tool.uv]
+package = false                 # scripts only, nothing to install
+python-preference = "only-system"
+
+[tool.uv.sources]
+ids-shm = { path = "/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl" }

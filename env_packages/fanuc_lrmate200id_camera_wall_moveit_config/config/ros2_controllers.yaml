@@ -1,0 +1,96 @@
+# Modified from FANUC fanuc_driver v2.4.0,
+# fanuc_hardware_interface/config/example_ros2_controllers.yaml (Apache-2.0);
+# original Copyright (C) 2025-2026 FANUC America Corporation and FANUC CORPORATION;
+# changed by Tönnies AI Solutions GmbH, 2026
+# Changes:
+# - joint_trajectory_controller (ScaledJointTrajectoryController): added open_loop_control and
+#   interpolate_from_desired_state (new trajectories start from the last command)
+# - joint_trajectory_controller: trajectory tolerance of all six joints 0.5 instead of 0.25
+# - comments added; update_rate stays at the FANUC default of 500 Hz
+#
+# SPDX-FileCopyrightText: 2025-2026, FANUC America Corporation
+# SPDX-FileCopyrightText: 2025-2026, FANUC CORPORATION
+#
+# SPDX-License-Identifier: Apache-2.0
+
+/**:
+  ros__parameters:
+    update_rate: 500  # Hz, FANUC default. 250 Hz made the robot lag ~0.3-0.5 s behind the trajectory (tolerance aborts); overrun warnings at 500 Hz without RT kernel are tolerated
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    joint_trajectory_controller:
+      type: fanuc_controllers/ScaledJointTrajectoryController
+    fanuc_gpio_controller:
+      type: fanuc_controllers/FanucGPIOController
+    forward_position_controller:
+      type: forward_command_controller/ForwardCommandController
+    fanuc_force_sensor_broadcaster:
+      type: fanuc_controllers/FanucForceSensorBroadcaster
+    force_torque_sensor_broadcaster:
+      type: force_torque_sensor_broadcaster/ForceTorqueSensorBroadcaster
+    fanuc_rmi_controller:
+      type: fanuc_controllers/FanucRMIController
+
+/**/fanuc_gpio_controller:
+  ros__parameters:
+    gpio_config_file_package: $(var gpio_config_package)
+    gpio_config_file_path: $(var gpio_config_path)
+
+/**/joint_trajectory_controller:
+  ros__parameters:
+    joints:
+      - "$(var prefix)J1"
+      - "$(var prefix)J2"
+      - "$(var prefix)J3"
+      - "$(var prefix)J4"
+      - "$(var prefix)J5"
+      - "$(var prefix)J6"
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+    state_publish_rate: 100.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: false
+    allow_nonzero_velocity_at_trajectory_end: false  # Set to false to suppress deprecation warning
+    # New trajectories start from the last command, not from the measured joints (they lag the robot; with
+    # many trajectories per second the restarts made the arm swing).
+    open_loop_control: true                # read by fanuc_controllers/ScaledJointTrajectoryController (deprecation warning at start)
+    interpolate_from_desired_state: true   # same, new name in the base JointTrajectoryController
+    constraints:
+      stopped_velocity_tolerance: 0.0
+      goal_time: 0.0
+      $(var prefix)J1:
+        goal: 0.05
+        trajectory: 0.5
+      $(var prefix)J2:
+        goal: 0.05
+        trajectory: 0.5
+      $(var prefix)J3:
+        goal: 0.05
+        trajectory: 0.5
+      $(var prefix)J4:
+        goal: 0.05
+        trajectory: 0.5
+      $(var prefix)J5:
+        goal: 0.05
+        trajectory: 0.5
+      $(var prefix)J6:
+        goal: 0.05
+        trajectory: 0.5
+
+/**/forward_position_controller:
+  ros__parameters:
+    joints:
+      - "$(var prefix)J1"
+      - "$(var prefix)J2"
+      - "$(var prefix)J3"
+      - "$(var prefix)J4"
+      - "$(var prefix)J5"
+      - "$(var prefix)J6"
+    interface_name: "position"
+
+/**/force_torque_sensor_broadcaster:
+  ros__parameters:
+    sensor_name: "ft_sensor"
+    frame_id: "$(var prefix)fanuc_flange"

@@ -1,0 +1,55 @@
+NeuroStun
+Copyright 2026 Tönnies AI Solutions GmbH, Bielefeld, Germany.
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+FANUC attribution
+-----------------
+This project includes files copied or adapted from the following projects,
+licensed under the Apache License, Version 2.0:
+
+  FANUC ROS 2 Driver, v2.4.0
+  https://github.com/FANUC-CORPORATION/fanuc_driver
+
+  FANUC robot descriptions, v2.3.0
+  https://github.com/FANUC-CORPORATION/fanuc_description
+
+The upstream copyright notices found in the copied source files identify:
+
+  Copyright 2025, FANUC America Corporation
+  Copyright 2025, FANUC CORPORATION
+  Copyright 2025-2026, FANUC America Corporation
+  Copyright 2025-2026, FANUC CORPORATION
+
+The applicable original notices are retained in the corresponding files.
+Modifications are attributable to Tönnies AI Solutions GmbH, 2026.
+The following files are identified as FANUC-derived in this release snapshot:
+
+  env_packages/fanuc_lrmate200id_camera_wall_description/rviz/view_lrmate200id_wall_camera.rviz
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/kinematics.yaml
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/moveit_controllers.yaml
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/ompl_planning.yaml
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/ros2_controllers.yaml
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/tracking_mock_ros2_control_macro.xacro
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/fanuc_mock_control.launch.py
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/fanuc_physical_control.launch.py
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/launch/moveit_template.launch.py
+  env_packages/fanuc_lrmate200id_camera_wall_moveit_config/rviz/view_robot.rviz
+
+External dependencies
+---------------------
+Separately installed dependencies retain their respective licenses and
+attribution requirements. This project's Apache-2.0 license does not grant
+rights to proprietary IDS peak, NVIDIA CUDA/cuDNN or FANUC controller software.
+See docs/licenses/THIRD_PARTY_LICENSES.md for the dependency inventory and
+README.md for external hardware and software requirements.
+
+External model weights and training datasets are not included in this project
+and are not licensed by this NOTICE.
+
+Trademarks
+----------
+FANUC, IDS and NVIDIA names and marks belong to their respective owners.
+References are descriptive and do not imply affiliation or endorsement.
+
+This NOTICE is informational and does not modify the Apache License, Version 2.0.
