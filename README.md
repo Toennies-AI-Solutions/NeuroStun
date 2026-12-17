@@ -535,7 +535,7 @@ NeuroStun is built by the robotics and AI team of Tönnies AI Solutions GmbH:
 | <img src="https://github.com/Mobadawieh.png?size=48" width="48" alt=""> | Mohamad Badawieh | AI Engineer | [@Mobadawieh](https://github.com/Mobadawieh) |
 | <img src="https://github.com/ahmedhammami2002.png?size=48" width="48" alt=""> | Ahmed Hammami | AI Engineer | [@ahmedhammami2002](https://github.com/ahmedhammami2002) |
 | <img src="https://github.com/meriemjabri.png?size=48" width="48" alt=""> | Meriem Ben Jaber | AI Engineer | [@meriemjabri](https://github.com/meriemjabri) |
-| <img src="https://github.com/MartinPlankHarnack.png?size=48" width="48" alt=""> | Martin Acevedo | Head of Hardware Engineering | [@MartinPlankHarnack](https://github.com/MartinPlankHarnack) |
+| <img src="https://github.com/MLDJAP-6-62607015.png?size=48" width="48" alt=""> | Martin Acevedo | Head of Hardware Engineering | [@MLDJAP-6-62607015](https://github.com/MLDJAP-6-62607015) |
 | <img src="https://github.com/LBootsmann.png?size=48" width="48" alt=""> | Lars Bootsmann | Robotics Engineer | [@LBootsmann](https://github.com/LBootsmann) |
 | <img src="https://github.com/pierre-jose.png?size=48" width="48" alt=""> | Pierre Jose | Head of Software Development | [@pierre-jose](https://github.com/pierre-jose) |
 | <img src="docs/media/avatar-placeholder.svg" width="48" alt=""> | Christina Dauwe | Animal Welfare Specialist | |
