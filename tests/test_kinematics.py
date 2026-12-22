@@ -90,11 +90,11 @@ class TestCamera(unittest.TestCase):
             self.assertAlmostEqual(math.atan2(R[1, 0], R[0, 0]), rot, places=9)
 
     def test_solve_camera_straight_down(self):
-        """The camera 300 mm straight above a neck 180 mm above the
+        """The camera 300 mm straight above a neck 220 mm above the
         table at x 0, y 0.6 m: reachable, camera there, looking down.
 
         """
-        target = np.array([0.0, 0.6, 0.18])
+        target = np.array([0.0, 0.6, 0.22])
         s, why = ik.solve_camera(target, 0.3, frame="table")
         self.assertIsNotNone(s, why)
         C = ik.camera_world(s["q"])

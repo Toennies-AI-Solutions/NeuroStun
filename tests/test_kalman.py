@@ -19,7 +19,7 @@ DT = 1.0 / 30.0          # s, 3D camera rate
 
 
 def moving(kf, v, n, t0=0.0, p0=(0.0, 0.0, 180.0), noise=3.0, seed=0):
-    """Feed `n` points of a marten moving at `v` (mm/s) with `noise` mm
+    """Feed `n` points of a piglet moving at `v` (mm/s) with `noise` mm
     measurement noise; returns the last time and true position.
 
     """
@@ -36,7 +36,7 @@ class TestKalman(unittest.TestCase):
     """Constant-velocity filter of the 3D points."""
 
     def test_converges(self):
-        """A marten at a constant 200 / -100 mm/s with 3 mm noise: after
+        """A piglet at a constant 200 / -100 mm/s with 3 mm noise: after
         1 s the velocity is right on average over the next second (no
         bias; a single value scatters ~45 mm/s at 30 fps with SIGMA_ACC
         2000) and the filtered position within 5 mm on average.
@@ -68,7 +68,7 @@ class TestKalman(unittest.TestCase):
         self.assertTrue(np.allclose(kf.x, x))
 
     def test_restart_after_rejects(self):
-        """MAX_REJECT points in a row far off: the marten really is
+        """MAX_REJECT points in a row far off: the piglet really is
         there, the filter starts again at the new point.
 
         """
@@ -91,7 +91,7 @@ class TestKalman(unittest.TestCase):
         self.assertTrue(np.allclose(kf.velocity, 0.0))
 
     def test_height_jump_accepted(self):
-        """A fast real height change (marten lowered) is no false
+        """A fast real height change (piglet lowered) is no false
         detection: the gate looks at x-y only.
 
         """

@@ -4,10 +4,10 @@
   centred in front of the flange, lens along the flange axis; the sheet with the camera hangs on the hinge bolt (nut
   side), the connector with the white cable boot points up to the hinge.
 
-  camera_optical: from the hand-eye calibration (camera_calibration/scripts/hand_eye_calib.py, 11 poses, ArUco
-  268 mm, rms 1.93 px, marker position over all images 1.8 mm mean, 2.9 mm max;
-  camera_calibration/flange_3d/hand_eye_result.yaml): optical centre 8.1 / 4.6 mm beside the flange axis, 185 mm in
-  front of the flange, viewing direction 2.2 deg off the tool axis; image rotation -150.3 deg. After a new
+  camera_optical: from the hand-eye calibration (camera_calibration/scripts/hand_eye_calib.py, 15 poses, ArUco
+  268 mm, rms 1.59 px, marker position over all images 1.3 mm mean, 3.6 mm max;
+  camera_calibration/flange_3d/hand_eye_result.yaml): optical centre 11.3 / 3.4 mm beside the flange axis, 176.3 mm
+  in front of the flange, viewing direction 1.8 deg off the tool axis; image rotation -150.1 deg. After a new
   calibration, copy its result into optical_xyz / optical_rpy below.
 
   Only camera_optical is calibrated; the rest is display / collision:
@@ -19,15 +19,23 @@
     - Collision below the hinge: ONE box around the sheet, the cable boot with cable and the camera, from the hinge
       sleeve to the housing front (not further towards the table); the sheet dimensions are estimated from a photo
       and generous. The green cable loop at the side is not modelled. The box is collision only; displayed are the
-      camera (mesh) and the sheet (on -Y: on the camera with 4 screws, a strip to the hinge below, bent over the top
-      of the camera), dimensions estimated from a photo (display only); cable boot and cable not displayed.
+      camera (mesh) and the sheet (on -Y: on the camera with 4 screws, a strip to the hinge below), dimensions
+      estimated from a photo (display only); cable boot and cable not displayed.
     - camera_tool: centre of the housing front (Z = viewing direction).
-    - laser: line laser DECTEAM C011G with the printed camera block and rocker (23.52 deg), our CAD model (mm) as
-      meshes/visual/laser_c011g_holder.stl, display and collision.
-      Frame laser = centre of the front edge of the block underside (STL x 563.4, y -32.6, z 725), axes as in the
-      STL. The block underside lies against the camera underside (frame camera z 0.032), centred across (STL x =
-      -Y camera, 58 mm wide), the laser leans forward (STL -y = viewing direction). ESTIMATED (photos): front edge
-      of the block 22 mm behind the housing front (laser_xyz x 0.0724).
+    - gripper: gripper v6 with the XL430 servo on the camera side opposite the laser (frame camera z 0.092), fingers
+      pointing forward (viewing direction), opening along Y. Mesh meshes/visual/gripper_v6_xl430.stl = our CAD
+      "Greifer v6 XL430 mit Kamera Nion" (mm) without the camera (the camera is camera_3d.stl). Placed by the
+      camera in that CAD: housing front (CAD y -42.2) = camera front, CAD x 563.4 = camera centre, CAD z 725 =
+      camera underside (frame camera z 0.032); axes as in the old laser CAD (CAD x = -Y, y = -X, z = -Z camera).
+      Frame gripper = grasp point: centre between the two jaw pads (pads 36 mm along the fingers, 30 mm wide,
+      inner faces 142.6 mm apart when open; the fingertips are 18 mm further forward), axes as camera (X = forward,
+      Y = opening direction). Collision: one box around servo
+      housing and adapter, one box per side around linkage and finger.
+    - laser: small laser (M12 body, orange M12 cable) in a printed block on the camera underside (frame camera
+      z 0.032), beam along the viewing direction; display and collision. All sizes ESTIMATED from photos (no CAD):
+      block 49 mm along the camera, 60 mm across, 23 mm thick, 10 mm below the camera back; laser axis 10.5 mm
+      out from the camera underside, centred across; laser front flush with the block front.
+      Frame laser = laser front (beam exit), axes as camera (X = beam direction).
 
   The only place for these values: used by urdf/lrmate200id_wall_camera.urdf.xacro and by
   fanuc_lrmate200id_camera_wall_moveit_config. The link names must match the SRDF.
@@ -36,8 +44,8 @@
   <xacro:macro name="camera_90" params="prefix:='' parent:=fanuc_flange">
     <xacro:property name="mesh_path" value="package://fanuc_lrmate200id_camera_wall_description/meshes/visual" />
     <xacro:property name="rotation" value="${radians(-59.21)}" />
-    <xacro:property name="optical_xyz" value="0.008062 0.004584 0.184857" />
-    <xacro:property name="optical_rpy" value="-0.030646 -0.021741 -2.623736" />
+    <xacro:property name="optical_xyz" value="0.011321 0.003373 0.176262" />
+    <xacro:property name="optical_rpy" value="-0.030864 0.002011 -2.620586" />
     <!-- camera_optical -> camera (housing) -->
     <xacro:property name="housing_xyz" value="0.003140 0.064855 -0.077993" />
     <xacro:property name="housing_rpy" value="2.451141 -1.530426 -0.855584" />
@@ -47,9 +55,13 @@
     <!-- box below the hinge (frame camera): x -0.070 .. 0.0944, y -0.045 .. 0.035, z 0.025 .. 0.100 -->
     <xacro:property name="holder_xyz" value="0.0122 -0.005 0.0625" />
     <xacro:property name="holder_size" value="0.1644 0.080 0.075" />
-    <!-- laser with holder (frame camera): front edge of the block underside, x ESTIMATED -->
-    <xacro:property name="laser_xyz" value="0.0724 0 0.032" />
-    <xacro:property name="laser_rpy" value="${pi} 0 ${-pi/2}" />
+    <!-- gripper (frame camera): grasp point = centre between the jaw pads, from the CAD -->
+    <xacro:property name="gripper_xyz" value="0.18115 0 0.10945" />
+    <!-- gripper CAD (mm) in the frame gripper -->
+    <xacro:property name="gripper_mesh_xyz" value="-0.12895 0.5634 0.64755" />
+    <xacro:property name="gripper_mesh_rpy" value="${pi} 0 ${-pi/2}" />
+    <!-- laser (frame camera): laser front, ESTIMATED from photos -->
+    <xacro:property name="laser_xyz" value="0.0874 0 0.0215" />
 
     <!-- upper U with sleeve and hinge bolt, on the flange face -->
     <link name="${prefix}camera_holder">
@@ -118,12 +130,6 @@
         <geometry><box size="0.025 0.002 0.058" /></geometry>
         <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
       </visual>
-      <!-- ... and bent over the top of the camera: x 0.030 .. 0.094 -->
-      <visual>
-        <origin xyz="0.062 -0.001 0.093" rpy="0 0 0" />
-        <geometry><box size="0.064 0.062 0.002" /></geometry>
-        <material name="camera_sheet"><color rgba="0.75 0.75 0.78 1" /></material>
-      </visual>
       <collision>
         <origin xyz="${holder_xyz}" rpy="0 0 0" />
         <geometry><box size="${holder_size}" /></geometry>
@@ -135,22 +141,68 @@
       <origin xyz="${housing_xyz}" rpy="${housing_rpy}" />
     </joint>
 
-    <!-- line laser with the printed holder (block + rocker), below the camera -->
-    <link name="${prefix}laser">
+    <!-- gripper with the XL430 servo, on the camera side opposite the laser -->
+    <link name="${prefix}gripper">
       <visual>
-        <origin xyz="-0.5634 0.0326 -0.725" rpy="0 0 0" />
-        <geometry><mesh filename="${mesh_path}/laser_c011g_holder.stl" scale="0.001 0.001 0.001" /></geometry>
-        <material name="laser_teal"><color rgba="0.10 0.55 0.60 1" /></material>
+        <origin xyz="${gripper_mesh_xyz}" rpy="${gripper_mesh_rpy}" />
+        <geometry><mesh filename="${mesh_path}/gripper_v6_xl430.stl" scale="0.001 0.001 0.001" /></geometry>
+        <material name="gripper_black"><color rgba="0.20 0.20 0.22 1" /></material>
+      </visual>
+      <!-- servo housing and adapter: frame camera x 0.037 .. 0.154, y -0.045 .. 0.045, z 0.088 .. 0.225 -->
+      <collision>
+        <origin xyz="-0.08565 0 0.04705" rpy="0 0 0" />
+        <geometry><box size="0.117 0.090 0.137" /></geometry>
+      </collision>
+      <!-- linkage and finger per side: frame camera x 0.093 .. 0.1993, |y| 0.045 .. 0.0863, z 0.0946 .. 0.2173 -->
+      <collision>
+        <origin xyz="-0.035 0.06565 0.0465" rpy="0 0 0" />
+        <geometry><box size="0.1063 0.0413 0.1227" /></geometry>
+      </collision>
+      <collision>
+        <origin xyz="-0.035 -0.06565 0.0465" rpy="0 0 0" />
+        <geometry><box size="0.1063 0.0413 0.1227" /></geometry>
+      </collision>
+    </link>
+    <joint name="${prefix}camera_to_gripper" type="fixed">
+      <parent link="${prefix}camera" />
+      <child link="${prefix}gripper" />
+      <origin xyz="${gripper_xyz}" rpy="0 0 0" />
+    </joint>
+
+    <!-- small laser in the printed block on the camera underside (ESTIMATED from photos) -->
+    <link name="${prefix}laser">
+      <!-- block: frame camera x 0.0384 .. 0.0874, y -0.030 .. 0.030, z 0.009 .. 0.032 -->
+      <visual>
+        <origin xyz="-0.0245 0 -0.001" rpy="0 0 0" />
+        <geometry><box size="0.049 0.060 0.023" /></geometry>
+        <material name="laser_block_black"><color rgba="0.12 0.12 0.13 1" /></material>
+      </visual>
+      <!-- laser body, M12: x 0.0204 .. 0.0874 (end in the block front) -->
+      <visual>
+        <origin xyz="-0.0335 0 0" rpy="0 ${pi/2} 0" />
+        <geometry><cylinder radius="0.0065" length="0.067" /></geometry>
+        <material name="laser_steel"><color rgba="0.70 0.70 0.72 1" /></material>
+      </visual>
+      <!-- M12 cable connector: x -0.0036 .. 0.0204 -->
+      <visual>
+        <origin xyz="-0.079 0 0" rpy="0 ${pi/2} 0" />
+        <geometry><cylinder radius="0.0075" length="0.024" /></geometry>
+        <material name="laser_connector_orange"><color rgba="0.95 0.45 0.10 1" /></material>
       </visual>
       <collision>
-        <origin xyz="-0.5634 0.0326 -0.725" rpy="0 0 0" />
-        <geometry><mesh filename="${mesh_path}/laser_c011g_holder.stl" scale="0.001 0.001 0.001" /></geometry>
+        <origin xyz="-0.0245 0 -0.001" rpy="0 0 0" />
+        <geometry><box size="0.049 0.060 0.023" /></geometry>
+      </collision>
+      <!-- laser body and connector above the block: x -0.0036 .. 0.0384 -->
+      <collision>
+        <origin xyz="-0.070 0 0" rpy="0 ${pi/2} 0" />
+        <geometry><cylinder radius="0.008" length="0.042" /></geometry>
       </collision>
     </link>
     <joint name="${prefix}camera_to_laser" type="fixed">
       <parent link="${prefix}camera" />
       <child link="${prefix}laser" />
-      <origin xyz="${laser_xyz}" rpy="${laser_rpy}" />
+      <origin xyz="${laser_xyz}" rpy="0 0 0" />
     </joint>
 
     <link name="${prefix}camera_tool" />

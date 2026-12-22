@@ -194,10 +194,10 @@ them at build time with `$(find fanuc_lrmate_description)` (see C-151).
 - How used: Python package with native extension(s); Transitive
 - Attribution: Keep copyright notice and disclaimer (source and binary); no endorsement
 
-### C-036 ids-shm 1.0.11 (Tönnies AI Solutions GmbH, not yet public)
+### C-036 ids-shm 1.0.12 (Tönnies AI Solutions GmbH, not yet public)
 
 - Licence: none stated yet; company code, to be released as open source separately (see README, "Separately developed dependency: ids_shm")
-- Source: local wheel `/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl` (`pyproject.toml`); not on PyPI
+- Source: local wheel `/opt/ids_shm/ids_shm-1.0.12-py3-none-any.whl` (`pyproject.toml`); not on PyPI
 - How used: Python package; Active (the 2D and 3D publishers, the 2D calibration and the 3D tools read the camera images through it)
 - Dependencies: loguru (C-049), opencv-python (C-031), python-box (C-063), PyYAML (C-035)
 - Note: The Apache-2.0 licence of this repository does not cover ids_shm. Until it is published with its own licence, external users cannot install the full dependency set.

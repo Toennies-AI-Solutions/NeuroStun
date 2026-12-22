@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show in RViz where the 3D camera reaches the marten, plus the 2D
+"""Show in RViz where the 3D camera reaches the piglet, plus the 2D
 cameras projected onto the same plane.
 
 Neck plane = table + --neck (world frame, z up). On a grid of this
@@ -34,7 +34,7 @@ Add -> By topic -> /reach_points -> MarkerArray).
 
 Options (m unless noted):
     --table     table surface above the floor (default: TABLE_Z of the
-                wall IK, 0.680)
+                wall IK = table.height of config.yaml, 0.640)
     --neck      neck above the table (default: detection.target_height
                 of config.yaml)
     --follow    camera above the neck when following (default:

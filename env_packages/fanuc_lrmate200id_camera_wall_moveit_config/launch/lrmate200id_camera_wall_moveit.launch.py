@@ -16,7 +16,7 @@ this robot's settings.
 
 The robot sits on the wall bracket under the cross beam of the portal frame
 (fanuc_lrmate200id_camera_wall_description), with the table (block, surface
-0.680 m above the floor) below it and the camera holder + camera (hinge
+0.640 m above the floor) below it and the camera holder + camera (hinge
 90 deg, camera_optical calibrated) on the flange; all are
 collision objects for MoveIt. box_present has no effect in this cell.
 """

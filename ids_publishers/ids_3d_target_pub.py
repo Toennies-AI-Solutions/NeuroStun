@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish a detected 3D target point from an IDS Nion camera.
 
-This executable is the 3D target publisher for the marten-tracking
+This executable is the 3D target publisher for the piglet-tracking
 pipeline.  The IDS Nion camera is mounted on the robot flange and
 provides one intensity image and one 3D/depth image per acquisition.
 For every complete frame, this module:
@@ -10,7 +10,12 @@ For every complete frame, this module:
    shared memory (``ids_shm``; its producer service owns the camera);
 2. undistorts both with the factory calibration of the camera (also
    from ``ids_shm``), so both images use the same undistorted pixel
-   grid;
+   grid, and converts the depth to Z along the optical axis: the camera
+   (``Scan3dOutputMode`` UncalibratedC, the only one it offers,
+   component "Range") gives the distance along each pixel's viewing
+   ray, Z = range / sqrt(1 + x^2 + y^2) with x, y the normalised pixel
+   coordinates (taken as Z before 22.12.2026: points far from the image
+   centre came out up to ~70 mm too far away);
 3. runs RTMDet on the intensity image and selects the highest-scoring
    detection;
 4. runs RTMPose on that detection and selects the configured keypoint
@@ -22,8 +27,9 @@ For every complete frame, this module:
    calibration;
 7. optionally transforms the point with TF from ``camera_optical`` to
    ``wbase``;
-8. publishes the result as ``custom_msgs/msg/TargetPoints`` (the point,
-   and the nose of the same detection).
+8. publishes the result as ``custom_msgs/msg/TargetPoints`` (the neck,
+   the nose and the ears of the same detection, and whether a hand or
+   a gripper was detected in the same frame).
 
 The default output is the ROS 2 topic ``/target_point_3d``.
 Coordinates are in metres.  In the default ``wbase`` mode the message
@@ -37,7 +43,13 @@ detection (``nose``, ``nose_valid``), if it is above ``--conf-thr``
 and has enough valid depth; it is calculated exactly like the target
 point (its own depth within ``--radius``, ``--min-pixels``, depth
 range, offset, TF): the orientation target -> nose of
-the marten for ``ruckig/follow_target_orientation.py``.
+the piglet for ``ruckig/follow_target_head_orientation.py``.  The ears
+(``left_ear``, ``right_ear`` with ``*_valid``) are calculated the same
+way; ``hand_detected`` / ``gripper_detected`` are true if the detector
+found a box of that class (score >= ``--det-thr``) in the same frame.
+A frame with a hand but without a usable neck is published too
+(``neck_valid`` false, ``hand_detected`` true): the followers brake
+for the hand (safety, ``ruckig/follow_target.py``).
 
 Coordinate conventions
 ----------------------
@@ -136,8 +148,9 @@ publisher command's frame selection with::
 
     --frame camera_optical
 
-The optional ``--gui`` window shows the intensity image, detection box,
-all keypoints, the selected keypoint, the depth sampling circle and the
+The optional ``--gui`` window shows the intensity image, the head box
+(green, the followed class), the boxes of the other classes (hand cyan,
+gripper light grey, thin: never followed), all keypoints, the selected keypoint, the depth sampling circle and the
 reason why a frame was published or skipped.  Press ``q`` or ``Esc`` to
 stop it.  A GUI requires a graphical display and is not suitable for a
 plain SSH session.
@@ -158,8 +171,9 @@ Command-line options
   discarded.
 * ``--depth-offset`` adds a fixed correction in mm to every accepted
   depth value (default: ``depth_offset_mm`` from
-  ``flange_3d/depth_offset.yaml`` of the calibration folder; the same for
-  every exposure, the difference between the exposures is minimal).
+  ``flange_3d/depth_offset.yaml`` of the calibration folder, 0 since the
+  range -> Z conversion of 22.12.2026; -21 before compensated it in the
+  image centre only).
 * ``-d`` / ``--device`` accepts ``cuda`` (GPU), ``auto`` (tries
   TensorRT first, which is not installed, then CUDA), ``tensorrt`` or
   ``cpu`` (default: ``detection.device`` in ``config.yaml``).
@@ -170,7 +184,7 @@ Command-line options
   Both defaults come from ``detection.min_scores_3d`` in
   ``config.yaml`` (0.4, 0.4).
 * Both score thresholds are higher than the model's recommended 0.3:
-  at 0.3 the 3D camera sometimes took the table for the marten,
+  at 0.3 the 3D camera sometimes took the table for the piglet,
   published that point and ``follow_target.py`` stopped there.  Raise
   them if wrong detections are still published (the 2D publisher
   uses 0.6 / 0.5, there the tail was sometimes taken for the head),
@@ -200,6 +214,11 @@ Command-line options
 
 Operational notes
 -----------------
+* The script starts but no frame comes (black ``--gui`` window, empty
+  ``--record-raw`` folders): the ``ids_shm`` version of NeuroStun
+  (``pyproject.toml``) differs from the one the producer services run
+  (``/opt/ids_shm/venv``); set the same wheel in ``pyproject.toml``,
+  then ``uv lock && uv sync`` (``ids_publishers/README.md``, Setup).
 * ``rclpy`` from ROS 2 Jazzy requires Python 3.12.  The separate IDS
   camera utilities may use another Python version; do not mix their
   environments.
@@ -248,12 +267,14 @@ from ids_shm.api.register import load_device_register_csv
 from ids_shm.api.subscribers import PrimarySubscriber
 
 DETECTION = CONFIG["detection"]                                   # config.yaml: detection
-DEFAULT_DET_MODEL = config_path(DETECTION["detector"])
-DEFAULT_POSE_MODEL = config_path(DETECTION["keypoints"])
+DEFAULT_DET_MODEL = config_path(DETECTION["detector_3d"])          # one model pair per camera type
+DEFAULT_POSE_MODEL = config_path(DETECTION["keypoints_3d"])
+TARGET_CLASS = DETECTION["target_class"]   # only boxes of this detector class are followed (3D also: hand, gripper)
 DEFAULT_DEVICE = DETECTION["device"]
 DEFAULT_DET_THR, DEFAULT_CONF_THR = DETECTION["min_scores_3d"]
 DEFAULT_KEYPOINT = DETECTION["target_keypoint"]
 NOSE_KEYPOINT = DETECTION["nose_keypoint"]   # sent in the same message (TargetPoints.nose): orientation neck -> nose
+EAR_KEYPOINTS = ("left_ear", "right_ear")     # sent in the same message (TargetPoints.left_ear / right_ear)
 DEBUG_DIR = config_path(CONFIG["paths"]["logs"])                  # config.yaml: paths
 CALIB_DIR = os.path.join(config_path(CONFIG["paths"]["calibration"]), "flange_3d")
 DEPTH_OFFSET_FILE = os.path.join(CALIB_DIR, "depth_offset.yaml")
@@ -261,7 +282,6 @@ CAMERA_REGISTER = config_path(CONFIG["cameras"]["register"])      # config.yaml:
 FLANGE_3D = CONFIG["cameras"]["flange_3d"]                        # config.yaml: cameras.flange_3d
 DEFAULT_SERIAL = str(FLANGE_3D["serial"])                         # IDS Nion on the flange
 DEFAULT_DEPTH_MIN, DEFAULT_DEPTH_MAX = (float(v) for v in FLANGE_3D["depth_range_mm"])
-# DEPTH_Z_OFFSET_MM = -21
 
 
 def argparser():
@@ -470,20 +490,23 @@ def keypoint_names(pose, n):
     return [names.get(str(i), f"kp{i}") for i in range(n)]
 
 
-def detect_keypoints(det, pose, bgr):
+def detect_keypoints(det, pose, bgr, target):
     """Run RTMDet + RTMPose on one BGR image and return (keypoints
-    N x (u, v, conf) in px, best detection, all detections) or (None,
-    None, detections).
+    N x (u, v, conf) in px, best target box, target boxes, other boxes)
+    or (None, None, target boxes, other boxes).
+    Only boxes of the detector class index `target` (TARGET_CLASS) are
+    used: the 3D detector also finds hand and gripper, which must never
+    become the target.
 
     """
-    # highest scoring detection as crop for RTMPose -> (all keypoints N x (u, v, conf), detection row, all
-    # detection rows) or (None, None, detections)
-    detections = det.predict(bgr)
-    if not len(detections):
-        return None, None, detections
-    best = detections[0]                       # sorted by score, descending
+    detections = det.predict(bgr)              # rows x1 y1 x2 y2 score class, sorted by score, descending
+    heads = detections[detections[:, 5] == target] if len(detections) else detections
+    others = detections[detections[:, 5] != target] if len(detections) else detections
+    if not len(heads):
+        return None, None, heads, others
+    best = heads[0]
     kpts = np.asarray(pose.predict(bgr, bbox=best[:4]), dtype=np.float64)
-    return kpts, best, detections
+    return kpts, best, heads, others
 
 
 # --------------------------------------------------------------------------
@@ -538,7 +561,8 @@ def quat_matrix(q):
 class ShmCamera:
     """Newest frame of the 3D camera from shared memory (ids_shm),
     intensity and depth undistorted with the factory calibration of
-    the camera.
+    the camera, the depth converted from the distance along each
+    pixel's ray (the camera's "Range") to Z along the optical axis.
 
     """
 
@@ -579,6 +603,11 @@ class ShmCamera:
             self.K, dist, None, self.K, (c.width, c.height), cv2.CV_32FC1)
         self.scale, self.offset = c.depth_scale, c.depth_offset
         self.valid = (c.min_valid, c.max_valid)
+        # the camera (UncalibratedC, component "Range") gives the distance along the ray of each pixel; Z along the
+        # optical axis = range / sqrt(1 + x^2 + y^2), x, y = normalised coordinates of the undistorted pixel. Taken as
+        # Z before: up to ~70 mm too far at the image edge, the piglet's neck ~60 mm too low (22.12.2026)
+        u, v = np.meshgrid(np.arange(c.width, dtype=np.float32), np.arange(c.height, dtype=np.float32))
+        self.range_to_z = 1.0 / np.sqrt(1.0 + ((u - c.cx) / c.fx) ** 2 + ((v - c.cy) / c.fy) ** 2)
 
     def _on_frame(self, imgs, meta):
         """Keep a copy of the newest frame (runs in the subscriber
@@ -599,7 +628,8 @@ class ShmCamera:
             3-channel uint8, what the models get); False: grey uint8
 
         return
-            (intensity, depth in mm float32 with NaN = invalid, info
+            (intensity, depth = Z along the optical axis in mm float32
+            with NaN = invalid, info
             with capture_ns = capture time of the frame, PC clock), or
             None if no frame came within timeout_ms
 
@@ -618,6 +648,7 @@ class ShmCamera:
         depth = cv2.remap(depth, *self.maps, cv2.INTER_NEAREST,
                           borderMode=cv2.BORDER_CONSTANT,
                           borderValue=float("nan"))
+        depth *= self.range_to_z                         # range along the ray -> Z (NaN stays NaN)
         if colormap:
             inten = cv2.applyColorMap(inten, cv2.COLORMAP_PINK)
         return inten, depth, {"capture_ns": int(capture_ns)}
@@ -679,21 +710,30 @@ class TargetPublisher(Node):
         t, q = tr.transform.translation, tr.transform.rotation
         return quat_matrix(q) @ p_cam + [t.x, t.y, t.z]
 
-    def publish(self, xyz, stamp, nose=None):
+    def publish(self, xyz, stamp, nose=None, ears=(None, None), hand=False, gripper=False):
         """Publish `xyz` (m) as TargetPoints with header stamp `stamp`
         (rclpy Time) and the current time as inference_stamp.
-        `nose` (m, same frame) goes into the same message (nose_valid =
-        True); None: nose_valid = False.
+        `nose` and `ears` (left, right; m, same frame) go into the same
+        message (*_valid = True); None: *_valid = False. `hand` /
+        `gripper`: the detector found one in the same frame.
 
         """
         msg = TargetPoints()
         msg.header.stamp = stamp.to_msg()
         msg.header.frame_id = self.frame
         msg.inference_stamp = self.get_clock().now().to_msg()
-        msg.point.x, msg.point.y, msg.point.z = (float(v) for v in xyz)
+        if xyz is not None:                                # None: only a hand / gripper, no neck (neck_valid False)
+            msg.neck_valid = True
+            msg.neck.x, msg.neck.y, msg.neck.z = (float(v) for v in xyz)
         if nose is not None:
             msg.nose_valid = True
             msg.nose.x, msg.nose.y, msg.nose.z = (float(v) for v in nose)
+        for name, p in zip(("left_ear", "right_ear"), ears):
+            if p is not None:
+                setattr(msg, f"{name}_valid", True)
+                pt = getattr(msg, name)
+                pt.x, pt.y, pt.z = (float(v) for v in p)
+        msg.hand_detected, msg.gripper_detected = bool(hand), bool(gripper)
         self.pub.publish(msg)
 
 
@@ -713,19 +753,32 @@ def label(img, text, org, color, scale=0.6):
     cv2.putText(img, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
 
 
-def draw(bgr, det, kpts, names, target_idx, conf_thr, radius, status, info, show=True, rec=None):
+OTHER_COLORS = {"hand": (255, 255, 0), "gripper": (220, 220, 220)}   # BGR: hand cyan, gripper light grey
+
+
+def draw(bgr, det, kpts, names, target_idx, conf_thr, radius, status, info, show=True, rec=None,
+         others=(), classes=()):
     """Draw detection, keypoints, target marker and status lines; record
-    it (rec), show it (show).
+    it (rec), show it (show). `others`: boxes of the other detector
+    classes (3D: hand, gripper; rows x1 y1 x2 y2 score class index,
+    names in `classes`), drawn thin with their class name: never
+    followed.
     Returns True if q or Esc was pressed in the window.
 
     """
     # intensity image + inference: detection box (score), every keypoint (name, score; below --conf-thr hollow),
     # the target keypoint with the depth averaging circle, status line (published point or why skipped)
     img = bgr.copy()
+    for o in others:
+        name = classes[int(o[5])] if int(o[5]) < len(classes) else f"class {int(o[5])}"
+        col = OTHER_COLORS.get(name, (255, 0, 255))
+        x0, y0, x1, y1 = (int(v) for v in o[:4])
+        cv2.rectangle(img, (x0, y0), (x1, y1), col, 1)
+        label(img, f"{name} {float(o[4]):.2f}", (x0 + 4, min(y1 - 6, img.shape[0] - 6)), col)
     if det is not None:
         x0, y0, x1, y1 = (int(v) for v in det[:4])
         cv2.rectangle(img, (x0, y0), (x1, y1), (0, 255, 0), 2)
-        label(img, f"det {float(det[4]):.2f}", (x0, max(y0 - 6, 16)), (0, 255, 0))
+        label(img, f"{TARGET_CLASS} {float(det[4]):.2f}", (x0, max(y0 - 6, 16)), (0, 255, 0))
     if kpts is not None:
         for i, (u, v, c) in enumerate(kpts):
             if not np.isfinite([u, v, c]).all():
@@ -762,21 +815,30 @@ def main(args):
         with open(DEPTH_OFFSET_FILE) as f:
             args.depth_offset = float(yaml.safe_load(f)["depth_offset_mm"])
     det, pose = load_models(args)
+    if TARGET_CLASS not in det.classes:
+        sys.exit(f"detector {args.det_model} has no class '{TARGET_CLASS}' (detection.target_class): {det.classes}")
+    target = det.classes.index(TARGET_CLASS)              # only these boxes are followed (3D: also hand, gripper)
     kpt_idx, kpt_name = resolve_keypoint(pose, args.keypoint)
     try:
         nose_idx = resolve_keypoint(pose, NOSE_KEYPOINT)[0]
     except ValueError:
         nose_idx = None                                    # model without a nose: nose_valid always False
+    ear_idx = []
+    for name in EAR_KEYPOINTS:
+        try:
+            ear_idx.append(resolve_keypoint(pose, name)[0])
+        except ValueError:
+            ear_idx.append(None)                           # model without this ear: *_valid always False
     names = None
     rec = GuiRecorder(args.record_gui, "3d") if args.record_gui else None
     raw = None
     if args.record_raw:
         n_kpts = len(pose.settings.get("keypoint_names") or {}) or int(pose.settings.get("num_keypoints", 0))
-        raw = RawRecorder(args.record_raw, det.classes[0], keypoint_names(pose, n_kpts),
+        raw = RawRecorder(args.record_raw, TARGET_CLASS, keypoint_names(pose, n_kpts),
                           pose.settings.get("skeleton", []), args.conf_thr)
     if args.gui:
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)                               # resizable
-    print(f"RTMDet input {det.input_size}, classes {det.classes}; RTMPose input {pose.input_size}")
+    print(f"RTMDet input {det.input_size}, classes {det.classes} (followed: {TARGET_CLASS}); RTMPose input {pose.input_size}")
     print(f"keypoint {kpt_idx} ({kpt_name}); depth = mean within {args.radius:g} px, "
           f"{args.depth_min:g}..{args.depth_max:g} mm, offset {args.depth_offset:+g} mm")
 
@@ -808,7 +870,7 @@ def main(args):
 
             t0 = time.perf_counter()
             bgr = to_bgr(inten)
-            kpts, best, dets = detect_keypoints(det, pose, bgr)
+            kpts, best, dets, others = detect_keypoints(det, pose, bgr, target)
 
             t_inf = (time.perf_counter() - t0) * 1000
             kpt = None if kpts is None else kpts[kpt_idx]
@@ -828,29 +890,40 @@ def main(args):
                         why = f"only {n}/{n_all} valid depth pixels around ({u:.0f}, {v:.0f})"
                     else:
                         p_cam = pixel_to_camera(u, v, (z_mm + args.depth_offset) / 1000.0, K)
+                        def other_point(idx):
+                            # TargetPoints.nose / ears: calculated exactly like the neck (its own depth within
+                            # --radius px, --min-pixels, --depth-min/-max, --depth-offset, TF); None if not valid
+                            if idx is None:
+                                return None
+                            uo, vo, co = (float(c) for c in kpts[idx])
+                            if not np.isfinite([uo, vo, co]).all() or co < args.conf_thr:
+                                return None
+                            zo, no_, _ = depth_around(depth, uo, vo, args.radius, args.depth_min, args.depth_max)
+                            if zo is None or no_ < args.min_pixels:
+                                return None
+                            p_o = pixel_to_camera(uo, vo, (zo + args.depth_offset) / 1000.0, K)
+                            return p_o if node.tf is None else node.camera_to_wbase(p_o, stamp)
+
                         try:
                             xyz = p_cam if node.tf is None else node.camera_to_wbase(p_cam, stamp)
-                            # TargetPoints.nose: calculated exactly like the neck (its own depth within
-                            # --radius px, --min-pixels, --depth-min/-max, --depth-offset, TF)
-                            nose_xyz = None
-                            if nose_idx is not None:
-                                un, vn, cn = (float(c) for c in kpts[nose_idx])
-                                if np.isfinite([un, vn, cn]).all() and cn >= args.conf_thr:
-                                    zn, nn, _ = depth_around(depth, un, vn, args.radius, args.depth_min,
-                                                             args.depth_max)
-                                    if zn is not None and nn >= args.min_pixels:
-                                        p_nose = pixel_to_camera(un, vn, (zn + args.depth_offset) / 1000.0, K)
-                                        nose_xyz = p_nose if node.tf is None else node.camera_to_wbase(p_nose, stamp)
-
+                            nose_xyz = other_point(nose_idx)
+                            ears_xyz = tuple(other_point(i) for i in ear_idx)
                         except tf2_ros.TransformException as e:
                             why = f"no TF wbase <- camera_optical (camera MoveIt config running?): {e}"
                         else:
-                            node.publish(xyz, stamp, nose_xyz)  # neck and nose in one message
+                            other_names = {det.classes[int(d[5])] for d in others}
+                            node.publish(xyz, stamp, nose_xyz, ears_xyz,     # neck, nose, ears in one message
+                                         hand="hand" in other_names, gripper="gripper" in other_names)
                             text = f"{kpt_name} ({u:.0f}, {v:.0f}) depth {z_mm:.0f} mm ({n} px)"
                             print(f"published /{args.topic.lstrip('/')} ({args.frame}) "
                                   f"{xyz[0]:.3f} {xyz[1]:.3f} {xyz[2]:.3f} m | {text}"
                                   + (f" | det {best[4]:.2f} kpt {conf:.2f} inference {t_inf:.0f} ms"
                                      if args.debug else ""))
+            if why and node is not None and any(det.classes[int(d[5])] == "hand" for d in others):
+                # safety: the hand is reported also without a neck (neck_valid False): the followers stop
+                node.publish(None, stamp, hand=True,
+                             gripper=any(det.classes[int(d[5])] == "gripper" for d in others))
+                why += " | hand: published (neck_valid false, hand_detected true)"
             if why:
                 text = why
                 if args.debug:
@@ -859,6 +932,7 @@ def main(args):
                 raw.write(bgr, {
                     "capture_ns": int(finfo["capture_ns"]), "wall_time": time.time(),
                     "detections": [[float(c) for c in d[:5]] for d in dets],
+                    "other_detections": [[float(c) for c in d[:5]] + [det.classes[int(d[5])]] for d in others],
                     "keypoints": None if kpts is None else [[float(c) for c in k] for k in kpts],
                     "published": not why, "why": why or "", "frame_id": args.frame,
                     "neck_xyz": None if why else [float(c) for c in xyz],
@@ -872,7 +946,7 @@ def main(args):
                           f"{xyz[0]:+.3f} {xyz[1]:+.3f} {xyz[2]:+.3f} m | {text}"
                           if not why else f"skip: {why}")
                 if draw(bgr, best, kpts, names, kpt_idx, args.conf_thr, args.radius, status, info,
-                        show=args.gui, rec=rec):
+                        show=args.gui, rec=rec, others=others, classes=det.classes):
                     break
     except KeyboardInterrupt:
         print("\nStopping...")

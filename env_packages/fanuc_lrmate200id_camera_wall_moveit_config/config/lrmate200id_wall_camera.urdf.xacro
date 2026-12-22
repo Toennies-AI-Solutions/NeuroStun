@@ -2,7 +2,7 @@
 <!--
   LR Mate 200iD wall-mounted on the portal frame with ros2_control.
   Cell from fanuc_lrmate200id_camera_wall_description: frame + wall bracket + mounting plate, table as a block up to
-  the surface (config.yaml, 0.680 m), upper ceiling always (measured), lower ceiling only with lower_ceiling:=true,
+  the surface (config.yaml, 0.640 m), upper ceiling always (measured), lower ceiling only with lower_ceiling:=true,
   3D camera (IDS Nion) with holder on the flange, hinge 90 deg (camera_90_macro.xacro, camera_optical calibrated).
   The xacro arguments are those of FANUC's ros2_control macro, so the control launch files can use it directly.
 -->

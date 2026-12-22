@@ -27,4 +27,4 @@ package = false                 # scripts only, nothing to install
 python-preference = "only-system"
 
 [tool.uv.sources]
-ids-shm = { path = "/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl" }
+ids-shm = { path = "/opt/ids_shm/ids_shm-1.0.12-py3-none-any.whl" }

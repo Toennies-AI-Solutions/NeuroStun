@@ -9,7 +9,7 @@
       with lower_ceiling:=true
     - robot: fanuc_lrmate_description (lrmate200id), on robot_mount
     - table: table_plane (table_macro.xacro of this package), as a block from the floor to the surface
-      (size and height from config.yaml, 2.3 x 2.0 m, 0.680 m), frame "table" = centre of the table surface
+      (size and height from config.yaml, 2.3 x 2.0 m, 0.640 m), frame "table" = centre of the table surface
     - camera holder + 3D camera: camera_90_macro.xacro (camera centred in front of the flange, calibrated frame
       camera_optical); on (camera:=false without it).
 -->

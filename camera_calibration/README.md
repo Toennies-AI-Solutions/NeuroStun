@@ -81,11 +81,15 @@ The 3D camera measures the depth itself and gets to the robot frame through TF (
 
 ### Depth offset
 
-The depth map of the camera is off from the real distance by a constant amount: the camera runs with
-`Scan3dOutputMode = UncalibratedC`, so its 3D extrinsics (translation 0, 0, 13.255 mm) are never applied, and the
-calibration on the camera cannot be changed (write-protected). The offset is corrected in software with
-`--depth-offset` (mm, added to every depth value). The shipped `depth_offset.yaml` holds the example value of the
-reference cell; measure yours.
+The camera runs with `Scan3dOutputMode = UncalibratedC` (the only mode it offers; `CalibratedC` and
+`CalibratedABC_Grid` are "not available") and gives the depth component "Range": the distance along each pixel's
+viewing ray, not Z. `ShmCamera` of `ids_3d_target_pub.py` converts it to Z along the optical axis
+(Z = range / sqrt(1 + x² + y²), x, y the normalised pixel coordinates). A remaining constant difference is
+corrected with `--depth-offset` (mm, added to every depth value). The shipped `depth_offset.yaml` holds the example value of the
+reference cell (0.0 mm); measure yours.
+
+Check it over the whole image, not only in the centre: `depth_offset_check.py` stores the marker's pixel position
+(`u_px`, `v_px`) and the exposure (`exposure_us`, `+` / `-` keys) per measurement.
 
 Measure it (and again after a change of camera or mounting):
 

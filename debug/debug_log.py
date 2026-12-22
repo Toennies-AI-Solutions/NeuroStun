@@ -111,7 +111,7 @@ class DebugLog:
         table frame (mm or None) and status.
 
         """
-        p = msg.point
+        p = msg.neck
         w = table_mm if table_mm is not None else (None, None, None)
         self.points.writerow([_f(self.t()), source, msg.header.frame_id, _f(p.x, 4), _f(p.y, 4), _f(p.z, 4),
                               _f(w[0], 1), _f(w[1], 1), _f(w[2], 1), _f(height_mm, 1),

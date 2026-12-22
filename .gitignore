@@ -9,6 +9,9 @@ docs/license_audit/
 ids_publishers/models/*.onnx
 ids_publishers/models/*.json
 
+# old, no longer used files (e.g. the replaced marten models): local only
+tools/old/
+
 # uv environment of the repository (rebuilt with: cd ~/NeuroStun && uv sync)
 .venv/
 

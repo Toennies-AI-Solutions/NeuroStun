@@ -5,7 +5,7 @@
 Both topics carry `custom_msgs/TargetPoints` (as sent by `ids_publishers/ids_2d_target_pub.py` and
 `ids_3d_target_pub.py`), with inverse kinematics + Ruckig: the 3D camera on the flange looks straight down at the
 point from 300 mm (`--distance`, for 2D and 3D points), using the camera frame `camera_optical` (section 3; hand-eye
-calibration, camera centred in front of the flange). A 2D point more than 600 mm away (e.g. a jump to the other camera)
+calibration, camera centred in front of the flange). A 2D point more than 300 mm away (e.g. a jump to the other camera)
 is reached on a straight camera path at constant height; shorter moves are joint moves (a small dip). With
 `--offset X Y` the camera sits that far to the side (table axes) and looks at the point at an angle. The camera is what
 follows (`--mode camera`, the only mode). At the start the follower compares the camera and the robot base / table height
@@ -18,9 +18,16 @@ table surface, z up, axes as world. Everything else works there: "x-y" is the ta
 (`--min-height-3d`, `--deadband`, `--agree-mm`, `--offset`). Accepted point frames: `wbase` (also an empty
 frame_id), `table`, `world`, `base_link`.
 
+**3D filter.** Every kept 3D point is smoothed in the table frame by a One-Euro filter (`OneEuro`, constants
+`FILTER_*` in `follow_target.py`): strong while the piglet stands still (its neck keypoint flips about 2 mm between
+neighbouring positions), almost none while it moves. On the bags of 15.12.2026 it cut the frames where a still point
+jumps by more than 1 mm from 3.9 % to 0.3 %, at 0.4 mm more lag while moving. The following and the laser
+use the filtered point; the "agreeing points" count and the velocity fit of `--target-velocity` use the raw ones. The
+Kalman variant (`ruckig_kalman/`) has its own filter and leaves this one off.
+
 Always run it in the simulation first, then on the real robot.
 
-## Track the marten: all commands (real robot)
+## Track the piglet: all commands (real robot)
 
 Before you start: controller in **AUTO**, all alarms reset, teach pendant **OFF**, nobody in the cell, someone at the
 e-stop. The robot moves without asking.
@@ -111,11 +118,11 @@ Terminal 3 – test points by hand (m, `table` frame: x y on the table from its 
 not running:
 
 ```bash
-ros2 topic pub -r 20 /target_point_2d custom_msgs/msg/TargetPoints "{header: {frame_id: table}, point: {x: 0.15, y: 0.6, z: 0.18}}"
+ros2 topic pub -r 20 /target_point_2d custom_msgs/msg/TargetPoints "{header: {frame_id: table}, neck_valid: true, neck: {x: 0.15, y: 0.6, z: 0.18}}"
 ```
 
 The same point as the publishers would send it, in wbase:
-`"{header: {frame_id: wbase}, point: {x: 0.828, y: -0.15, z: 0.146}}"`.
+`"{header: {frame_id: wbase}, neck_valid: true, neck: {x: 0.828, y: -0.15, z: 0.146}}"`.
 
 Or without terminal 3: `uv run --project ~/NeuroStun python ~/NeuroStun/ruckig/follow_target.py --test-circle 300` (moving test target: circle
 on the table around the point below wbase, table x 0, y 0.454 m).
@@ -152,18 +159,18 @@ the table axes.
 
 Only the wrist not flipped (J5 > 0), the tool tilted behind the wrist singularity (see below); the image rotation about the
 vertical is free, every point takes the least joint motion among the rotations that keep 10 deg from every joint
-limit (J3 5 deg, `JOINT_MARGIN`: right below wbase with the marten ~200 mm high J3 needs -61..-63 deg, limit -70; with
+limit (J3 5 deg, `JOINT_MARGIN`: right below wbase with the piglet ~200 mm high J3 needs -61..-63 deg, limit -70; with
 10 deg the robot would stand still there). If none keeps it (edge of the reach), the point is skipped and the robot
 stays at the edge (otherwise J6 would spin and the camera circle round the flange axis). If the camera is too high
 above the table, no rotation keeps the margin on a strip down the middle of the table, below the J1 axis (J5 / J3 near
-their limits), and the robot stops there. With the table at 0.680 m and the default of 300 mm there is no such strip for
-a neck up to ~184 mm above the table (IK; on a higher table, lower `--distance` accordingly). A 2D point that cannot be reached on a straight path is reached with a joint move instead.
+their limits), and the robot stops there. With the default of 300 mm there is no such strip for a neck up to ~0.864 m
+above the floor (IK; table 0.640 m + neck 220 mm = 0.860 m; a higher neck: lower `--distance` accordingly). A 2D point that cannot be reached on a straight path is reached with a joint move instead.
 
 Wrist singularity: with the camera looking straight down, J5 goes to 0 at one point of the table (x 0, y about
 0.8 m). J4 follows the direction of the target seen from that point, so it
 turns once round it and is at +-180 on the line from that point to the far end of the table. No IK can avoid that
 while the tool points exactly straight down (one full J4 turn per circle round the point, J4 has +-190): when the
-marten crosses that line, J4 swings about 260-350 deg (J5 > 0 only) or the wrist flips (J4 and J6 180 deg each, both
+piglet crosses that line, J4 swings about 260-350 deg (J5 > 0 only) or the wrist flips (J4 and J6 180 deg each, both
 wrist solutions). The follower therefore tilts the tool a little, only where needed
 (`tool_pose()`): about a horizontal axis along the J3 axis, round the target point (the camera keeps its distance and
 stays aimed at the point, the image turn about the vertical stays within 1-2 deg), just enough that J5 x cos(J4) >= 10
@@ -177,15 +184,15 @@ recorded robot runs (orientation follower, ideal tracking): J4 steps of more tha
 without the tilt, 0 / 0 with it; J4 within -82..83 deg, J5 >= 9.7 deg.
 
 Edge of the reach: another image turn / orientation is only taken for the joint margin if it gains at least 2 deg
-(`MARGIN_GAIN`). Right below wbase (J3 at its limit, the marten ~200 mm high) the margin is set by J3 and hardly
+(`MARGIN_GAIN`). Right below wbase (J3 at its limit, the piglet ~200 mm high) the margin is set by J3 and hardly
 depends on the turn (9.9 deg wanted, 10.2 deg 100 deg away): without that threshold the camera turns ~100 deg and
 back for those tenths. With it the point is skipped there and the camera keeps its orientation (replay of three
-recorded runs: camera turns of more than 45 deg while the marten kept its heading 10 / 21 / 26 without, 0 / 0 / 0
+recorded runs: camera turns of more than 45 deg while the piglet kept its heading 10 / 21 / 26 without, 0 / 0 / 0
 with the threshold).
 Tilting the camera on the hinge does not help: the singular point becomes a ring across the table.
 
 Real robot: the same with `--real --speed 0.1`. The z of the point is used (point below the table: aimed at the
-table). Reachable with the camera 300 mm above the neck (neck 180 mm above the table, table 0.680 m; IK only, joint
+table). Reachable with the camera 300 mm above the neck (neck 220 mm above the table, table 0.640 m; IK only, joint
 limits, no collision check, image rotations in 30 deg steps), in the table frame: with some image rotation about
 x -0.68..0.67 m, y -0.15..1.08 m (1.36 m²), with every image rotation about x -0.65..0.65 m, y -0.12..1.08 m
 (1.29 m²); widest at y 0.5 (around wbase). Targets outside are skipped. `tools/show_reach.py` shows the area in RViz.
@@ -255,7 +262,7 @@ Ctrl+C in terminal 2 brakes the robot smoothly.
 | `--min-2d-points` | 2 | after the switch back to 2D (and at the start) the robot only drives once this many NEW 2D points agree (gaps < 1 s, within `--agree-mm`); 1 = the first new point |
 | `--agree-mm` | 100 | mm in x-y (table plane): how close a point must be to the previous one to count as "agreeing" |
 | `--deadband XY Z` | 3 4 | mm (x-y, height): a target closer than this to the last sent one does not move the robot; `0 0` = off |
-| `--min-height-3d` | 30 | mm, 3D points less than this above the table are dropped (the table taken for the marten); they never take over from 2D |
+| `--min-height-3d` | 30 | mm, 3D points less than this above the table are dropped (the table taken for the piglet); they never take over from 2D |
 | `--distance` | 300 | mm, camera above the target point (2D and 3D points) |
 | `--offset X Y` | 0 0 | mm, camera to the side of the point (table axes), tilted to look at it |
 | `--aim` | point | `point` = look at the 3D point, `table` = ignore its z, look at the table below it |
@@ -267,23 +274,25 @@ Ctrl+C in terminal 2 brakes the robot smoothly.
 | `--test-period` | 10 | s per turn of the test circle |
 | `--debug [DIR]` | off | record the received points, every follower attempt (IK / Ruckig / collision check timings) and the joint states as CSV into `DIR/run_<date>_<time>/` (DIR default `~/NeuroStun/debug/logs`); summary at Ctrl+C |
 | `--real` | off | real robot |
-| `--target-velocity` | off | 3D points while the marten moves (from 50 mm/s): a velocity command instead of a move to rest at the point (section below) |
+| `--target-velocity` | on | 3D points while the piglet moves (from 50 mm/s): a velocity command instead of a move to rest at the point (section below) |
 | `--servo-gain K` | 4 | 1/s, with `--target-velocity`: how fast the remaining gap (position, height, orientation) is corrected; > 0 |
-| `--servo-ff F` | 0.8 | with `--target-velocity`: fraction of the marten velocity commanded directly (1 = least lag, lower = less overshoot) |
+| `--servo-ff F` | 0.8 | with `--target-velocity`: fraction of the piglet velocity commanded directly (1 = least lag, lower = less overshoot) |
 
 All options: `uv run --project ~/NeuroStun python ~/NeuroStun/ruckig/follow_target.py --help`
 
-### `--target-velocity`: move with the marten instead of stopping at each point
+### `--target-velocity`: move with the piglet instead of stopping at each point
+
+On by default; `--no-target-velocity` switches it off.
 
 Without it, every 3D point is a move **to rest** at the point, so the camera lags ~240 ms (`--speed 0.3`). With it,
-while the marten moves faster than 50 mm/s (off again below 25 mm/s), every 3D point becomes a **velocity command**:
+while the piglet moves faster than 50 mm/s (off again below 25 mm/s), every 3D point becomes a **velocity command**:
 
 ```
-joint velocity = --servo-ff x marten velocity (through the IK: the pose 50 ms later along its path)
+joint velocity = --servo-ff x piglet velocity (through the IK: the pose 50 ms later along its path)
                + --servo-gain x (IK of the target - commanded joints)      (closes the gap; also turns / lifts / tilts)
 ```
 
-- Marten position and velocity: line fit over the last 5 3D points (capture times); the position is moved on by the
+- Piglet position and velocity: line fit over the last 5 3D points (capture times); the position is moved on by the
   velocity for the age of the point.
 - Ruckig (velocity control) brings the joints to that velocity, keeps it 0.15 s, then a braking tail (the controller
   only accepts trajectories that end at rest); the next point replaces it long before.
@@ -294,11 +303,11 @@ joint velocity = --servo-ff x marten velocity (through the IK: the pose 50 ms la
 
 Robot runs (orientation follower, `--speed 0.3`, lead 6 ms), from `debug/tracking_metrics.py`:
 
-| | lag | error > 200 mm/s | camera / marten path | past the turning points (median) |
+| | lag | error > 200 mm/s | camera / piglet path | past the turning points (median) |
 |---|---|---|---|---|
 | without the option | 240 ms | 74 mm | 0.98 | 1 mm |
 | `--target-velocity` (gain 4, ff 0.8) | 120–140 ms | 37–53 mm | 1.09–1.18 | 13–28 mm |
 
 Alternatives measured on the robot, all worse: ff 0.7 (slower, not calmer), a limit on the catch-up speed (calmer but too slow), a Kalman filter
 (`ruckig_kalman/`, 160–230 ms), Ruckig position + target velocity (sprints and swings), all moves as straight paths.
-The overshoot only shows at abrupt stops; a real marten decelerates.
+The overshoot only shows at abrupt stops; a real piglet decelerates.

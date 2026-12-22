@@ -34,11 +34,11 @@ else:
 # the cell shipped with the repository (config.yaml, flange_3d/hand_eye_result.yaml): the reach test checks it,
 # another cell (table height, mounting, camera, --distance) has its own reach
 REFERENCE_CELL = ft is not None and (
-    math.isclose(ik.TABLE_Z, 0.680) and np.allclose(ik.MOUNT_XYZ, (0.0, 0.124, 1.688))
+    math.isclose(ik.TABLE_Z, 0.640) and np.allclose(ik.MOUNT_XYZ, (0.0, 0.124, 1.688))
     and np.allclose(np.degrees(ik.MOUNT_RPY), (90.0, 90.0, 180.0))
-    and np.allclose(ik.CAM_XYZ, (0.008062, 0.004584, 0.184857), atol=0.005) and ft.DISTANCE == 300.0)
+    and np.allclose(ik.CAM_XYZ, (0.011321, 0.003373, 0.176262), atol=0.005) and ft.DISTANCE == 300.0)
 
-NECK_MM = 180.0      # neck above the table
+NECK_MM = 220.0      # neck above the table (pig; table 0.640 m: neck 0.860 m above the floor)
 
 
 def follower(distance=ft.DISTANCE if ft else 300.0):
@@ -77,12 +77,12 @@ class TestFollower(unittest.TestCase):
     @unittest.skipUnless(REFERENCE_CELL, "checks the reach of the shipped cell; config.yaml / the hand-eye "
                          "calibration describe another cell (table height, mounting, camera or distance)")
     def test_no_holes_below_wbase(self):
-        """Camera --distance (300 mm) above a neck 180 mm above the
+        """Camera --distance (300 mm) above a neck 220 mm above the
         table: every point of the strip below the robot (x -0.1..0.1,
         y -0.1..0.6 m) is followed, i.e. one turn keeps MIN_MARGIN (J3
-        its own JOINT_MARGIN). With the table at 0.680 m the strip is
-        hole-free up to a neck of ~184 mm; on a higher table J3 reaches
-        its limit here.
+        its own JOINT_MARGIN). The strip is hole-free up to a neck ~0.864 m
+        above the floor (table 0.640 m + 220 mm = 0.860 m); with a higher
+        neck J3 reaches its limit here.
 
         """
         f = follower()
@@ -135,7 +135,7 @@ class TestFollower(unittest.TestCase):
         rng = np.random.default_rng(2)
         n = 0
         while n < 50:
-            p = np.array([rng.uniform(-0.5, 0.5), rng.uniform(0.0, 1.0), 0.18])
+            p = np.array([rng.uniform(-0.5, 0.5), rng.uniform(0.0, 1.0), NECK_MM / 1000.0])
             turn = rng.uniform(-math.pi, math.pi)
             q = f.ik_tool(f.tool_pose(p, turn), np.zeros(6))
             if q is None:

@@ -31,11 +31,19 @@
   </xacro:macro>
 
   <!-- 2D ceiling cameras as boxes rgb_camera_1, rgb_camera_2, ... (8 x 8 x 10 cm, frame = lens = centre of the
-       underside), one per lens position [x, y, z] (m, in parent) of the list positions -->
+       underside), one per lens position [x, y, z] (m, in parent) of the list positions. Each camera hangs on a
+       bracket beside its own bar camera_bar_1, camera_bar_2, ... (on the side towards x = 0): bars along Y, 2 m long
+       (y -1.0 .. 1.0), real profile 4 x 4 cm, modelled 5 x 5 cm (safety). Measured 15.12.2026: robot with the 3D
+       camera looking straight up, top of its housing 10 cm below bar 1 (joints over RMI): bar 1 centre x 0.345,
+       underside z 1.863 = 6 cm outwards of the lens and 3.9 cm above it; bar 2 mirrored (not measured) -->
   <xacro:macro name="ceiling_cameras" params="parent positions index:=1">
     <xacro:if value="${len(positions) > 0}">
       <xacro:floor_box name="rgb_camera_${index}" parent="${parent}" size_x="0.08" size_y="0.08" size_z="0.10">
         <origin xyz="${' '.join(str(v) for v in positions[0])}" rpy="0 0 0" />
+      </xacro:floor_box>
+      <xacro:floor_box name="camera_bar_${index}" parent="${parent}" size_x="0.05" size_y="2.0" size_z="0.05">
+        <origin xyz="${positions[0][0] + (0.06 if positions[0][0] >= 0 else -0.06)} 0.0 ${positions[0][2] + 0.039 - 0.005}"
+                rpy="0 0 0" />
       </xacro:floor_box>
       <xacro:ceiling_cameras parent="${parent}" positions="${positions[1:]}" index="${index + 1}" />
     </xacro:if>

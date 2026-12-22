@@ -64,12 +64,14 @@ path = [
     "ids_publishers/lib/onnx_rtmpose_model.py",
     "ids_publishers/lib/raw_recorder.py",
     "ids_publishers/lib/shm_utils.py",
+    "ids_publishers/view_point_cloud.py",
     "kinematics/README.md",
     "kinematics/inverse_kinematics_wall.py",
     "pyproject.toml",
     "ruckig/README.md",
     "ruckig/follow_target.py",
-    "ruckig/follow_target_orientation.py",
+    "ruckig/follow_target_head_orientation.py",
+    "ruckig/follow_target_head_pose.py",
     "ruckig_kalman/follow_target_orientation.py",
     "ruckig_kalman/kalman.py",
     "tests/test_follower.py",
@@ -128,13 +130,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["FANUC America Corporation", "FANUC CORPORATION", "2026 Tönnies AI Solutions GmbH"]
 SPDX-License-Identifier = "Apache-2.0"
 
-# Own CAD meshes of the cell (portal frame, wall bracket, camera holder, 3D camera, laser holder).
+# Own CAD meshes of the cell (portal frame, wall bracket, camera holder, 3D camera, gripper).
 # STL files cannot carry a license header.
 [[annotations]]
 path = [
     "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/camera_3d.stl",
     "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/camera_holder_top.stl",
-    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/laser_c011g_holder.stl",
+    "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/gripper_v6_xl430.stl",
     "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/portal_frame_small_robot.stl",
     "env_packages/fanuc_lrmate200id_camera_wall_description/meshes/visual/wall_bracket_small_robot.stl",
 ]
@@ -157,10 +159,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Tönnies AI Solutions GmbH"
 SPDX-License-Identifier = "Apache-2.0"
 
-# Media: drawn in-house (the diagram contains only own drawings).
+# Media: drawn or recorded in-house (the diagram contains only own drawings; the demo video and its poster show
+# our lab cell).
 [[annotations]]
 path = [
     "docs/media/avatar-placeholder.svg",
+    "docs/media/benchmarkingv1.jpg",
+    "docs/media/benchmarkingv1.mp4",
     "docs/media/system_overview.drawio.svg",
 ]
 precedence = "aggregate"

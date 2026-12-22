@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Follow the marten like ruckig/follow_target_orientation.py (the
-camera turned with the marten's orientation), with a Kalman filter on
+"""Follow the piglet like ruckig/follow_target_head_orientation.py (the
+camera turned with the piglet's orientation), with a Kalman filter on
 the 3D points. A subclass of its OrientationFollower: only the filter
 is added here; orientation, deadbands and all other options as there
 and in ruckig/follow_target.py.
@@ -11,15 +11,15 @@ Kalman filter (kalman.py, constant velocity, table frame):
   also those the follower skips while it is calculating;
 - a 3D point to follow is replaced by the filter's position
   (kalman_target()):
-  - without --target-velocity: predicted to the trajectory start +
-    --predict (default PREDICT s): where the marten will be, not where
+  - with --no-target-velocity: predicted to the trajectory start +
+    --predict (default PREDICT s): where the piglet will be, not where
     it was when the frame was taken (~40 ms capture -> message +
-    --lead before the start); the x-y prediction only if the marten
+    --lead before the start); the x-y prediction only if the piglet
     moves faster than MIN_SPEED (else the filtered position: no jitter
     when it stands still) and at most MAX_AHEAD_MM ahead (overshoot
     when it turns); z is filtered, not predicted;
-  - with --target-velocity: the filtered position without prediction,
-    for the move to rest while the marten is slower than ft.VEL_OFF
+  - with --target-velocity (default): the filtered position without prediction,
+    for the move to rest while the piglet is slower than ft.VEL_OFF
     (the deadband then compares filtered positions too). While it
     moves, the filter is the ESTIMATOR of the velocity command:
     servo_velocity() returns the filter's position and velocity (at
@@ -39,7 +39,7 @@ running):
         --real --speed 0.5 --target-velocity
 
 Own option: --predict S (default PREDICT; 0 = to the trajectory start
-only). --yaw-deadband DEG as in ruckig/follow_target_orientation.py,
+only). --yaw-deadband DEG as in ruckig/follow_target_head_orientation.py,
 all options of ruckig/follow_target.py.
 """
 
@@ -60,11 +60,11 @@ sys.path.insert(1, str(Path(__file__).resolve().parent))
 import follow_target as ft              # noqa: E402  ruckig/follow_target.py
 from kalman import MAX_GAP, KalmanCV    # noqa: E402  ruckig_kalman/kalman.py
 
-# ruckig/follow_target_orientation.py, loaded by its path: this file has
+# ruckig/follow_target_head_orientation.py, loaded by its path: this file has
 # the same name, a plain import could find this one
 _spec = importlib.util.spec_from_file_location(
     "ruckig_follow_target_orientation",
-    RUCKIG / "follow_target_orientation.py")
+    RUCKIG / "follow_target_head_orientation.py")
 ofo = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ofo)
 
@@ -79,6 +79,8 @@ class KalmanOrientationFollower(ofo.OrientationFollower):
     """OrientationFollower with the 3D points through the Kalman filter
     (see the module docstring).
     """
+
+    FILTER_3D = False      # the Kalman filter smooths the 3D points itself (no One-Euro filter before it)
 
     def __init__(self, args):
         """OrientationFollower, plus the filter."""
@@ -101,10 +103,21 @@ class KalmanOrientationFollower(ofo.OrientationFollower):
         except tf2_ros.TransformException:
             pass                                 # handle_point reports it
 
+    def handle_point(self, msg):
+        """OrientationFollower.handle_point(), then the laser's neck
+        point replaced by the filter's position (the "still" test is
+        OrientationFollower's line fit of the raw 3D points).
+
+        """
+        res = super().handle_point(msg)
+        if self.last_source == "3d" and self.neck is not None and self.kf.x is not None:
+            self.neck = (self.neck[0], self.kf.x[:3].copy())
+        return res
+
     def try_point(self, msg, lead):
         """FollowTarget.try_point() with a 3D point replaced by the
-        filter's position (kalman_target(); predicted only without
-        --target-velocity).
+        filter's position (kalman_target(); predicted only with
+        --no-target-velocity).
 
         msg
             TargetPoints message to follow
@@ -122,12 +135,12 @@ class KalmanOrientationFollower(ofo.OrientationFollower):
             return super().try_point(msg, lead)
         out = copy.deepcopy(msg)                 # stamp kept (--debug latency)
         out.header.frame_id = ft.TABLE
-        out.point.x, out.point.y, out.point.z = (float(v) / 1000.0 for v in p)
+        out.neck.x, out.neck.y, out.neck.z = (float(v) / 1000.0 for v in p)
         out.nose_valid = False         # nose already used in handle_point()
         return super().try_point(out, lead)
 
     def servo_velocity(self):
-        """--target-velocity: marten position and velocity from the
+        """--target-velocity: piglet position and velocity from the
         Kalman filter instead of FollowTarget's line fit, same format
         and the same on / off speeds (ft.VEL_ON / ft.VEL_OFF).
 
@@ -155,7 +168,7 @@ class KalmanOrientationFollower(ofo.OrientationFollower):
             s between now and the trajectory start
         ahead
             predict x-y to the trajectory start + --predict (if the
-            marten moves faster than MIN_SPEED, at most MAX_AHEAD_MM);
+            piglet moves faster than MIN_SPEED, at most MAX_AHEAD_MM);
             False: the filtered position
 
         return
@@ -214,7 +227,7 @@ def main():
     ft.FollowTarget = KalmanOrientationFollower
     print("orientation: camera turned so that the nose (TargetPoints.nose) "
           f"is at the top of the image; deadband {ofo.yaw_deadband:g} deg")
-    if "--target-velocity" in rest:
+    if "--no-target-velocity" not in rest:
         print("kalman: position and velocity of the velocity command "
               "(--target-velocity) and the move to rest from the filter")
     else:

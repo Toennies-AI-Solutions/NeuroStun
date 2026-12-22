@@ -17,9 +17,9 @@ Designs:
   servo  the current --target-velocity: velocity command
          ff x v + K x (position - commanded position)
 
-Motions: "hand" (moves, stops, turns: like the hand-moved marten) and
+Motions: "hand" (moves, stops, turns: like the hand-moved piglet) and
 "sine" (+-150 mm at 0.4 Hz). Printed: mean error, how far past the
-turning points, camera path / marten path. The model reproduced
+turning points, camera path / piglet path. The model reproduced
 real runs (goal design: path 1.63x, 70-100 mm past turns; velocity
 runs 1.25-1.53x) closely enough to rank designs and settings.
 
@@ -68,7 +68,7 @@ def state(tr, t):
 
 
 def motion(kind):
-    """Marten position (m) as a function of time (s)."""
+    """Piglet position (m) as a function of time (s)."""
     if kind == "sine":
         return lambda t: 0.15 * np.sin(2 * np.pi * 0.4 * t)
     knots = [(0, 0), (1, 0.3), (2.2, 0.3), (2.5, 0), (3.3, 0), (3.6, -0.25), (5, -0.25), (5.3, 0.2),
@@ -143,7 +143,7 @@ def main():
     ap.add_argument("--ff", type=float, nargs="+", default=[0.6], help="servo feed-forward fractions")
     a = ap.parse_args()
     for mk in ("hand", "sine"):
-        print(f"\nmotion {mk}: mean error / past turning points (mm) / camera path / marten path")
+        print(f"\nmotion {mk}: mean error / past turning points (mm) / camera path / piglet path")
         cases = [("rest", None, None), ("goal", None, None)] + [("servo", k, f) for k in a.gain for f in a.ff]
         for design, k, f in cases:
             r = np.mean([run(design, motion(mk), K=k or 0, ff=f or 0, seed=s) for s in range(3)], axis=0)

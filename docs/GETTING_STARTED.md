@@ -153,13 +153,13 @@ frame, z up):
 | What | Where | Our cell |
 |---|---|---|
 | Robot base (mounting plate) | `config.yaml`: `robot.mount_xyz`, `robot.mount_rpy_deg` | `[0, 0.124, 1.688]`, `[90, 90, 180]` deg: robot on a wall bracket under the cross beam |
-| Table | `config.yaml`: `table.height`, `table.size`, `table.safety_margin` | surface 0.680 above the floor, 2.3 x 2.0, centred at world x 0, y 0; collision layer 0.02 on top |
+| Table | `config.yaml`: `table.height`, `table.size`, `table.safety_margin` | surface 0.640 above the floor, 2.3 x 2.0, centred at world x 0, y 0; collision layer 0.02 on top |
 | 2D ceiling cameras | `config.yaml`: `cameras.ceiling_2d.positions` | one 8 x 8 x 10 cm collision box per camera at its lens position |
 | Portal frame: feet, posts, cross beam, struts | [`wall_mount_macro.xacro`](../env_packages/fanuc_lrmate200id_camera_wall_description/urdf/wall_mount_macro.xacro): collision boxes of link `portal_frame` | posts 0.200 x 0.308 x 1.684, cross beam 2.300 x 0.254 x 0.104 |
 | Wall bracket of the robot | `wall_mount_macro.xacro`: link `wall_bracket` | box 0.308 x 0.244 x 0.160 |
 | Ceiling | `wall_mount_macro.xacro`: link `upper_ceiling` (always on); `lower_ceiling` (only with `lower_ceiling:=true`) | underside of the upper ceiling at z 2.073 |
 | Whole frame shifted in z, robot turned on its plate | arguments `frame_z`, `mount_roll` in [`config/lrmate200id_wall_camera.urdf.xacro`](../env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/lrmate200id_wall_camera.urdf.xacro) | both 0 (as in the CAD) |
-| Camera holder, 3D camera and line laser on the flange | [`camera_90_macro.xacro`](../env_packages/fanuc_lrmate200id_camera_wall_description/urdf/camera_90_macro.xacro): `rotation`, `holder_xyz` / `holder_size` (one collision box around holder, cable and camera), `housing_*`, `laser_xyz` / `laser_rpy` and the meshes in `meshes/visual/` | our holder; replace it with a model of yours |
+| Camera holder, 3D camera, gripper and laser on the flange | [`camera_90_macro.xacro`](../env_packages/fanuc_lrmate200id_camera_wall_description/urdf/camera_90_macro.xacro): `rotation`, `holder_xyz` / `holder_size` (one collision box around holder, cable and camera), `housing_*`, `gripper_*`, `laser_xyz` and the meshes in `meshes/visual/` | our holder; replace it with a model of yours |
 | Where the camera sits on the flange | `camera_90_macro.xacro`: `optical_xyz`, `optical_rpy` | from the hand-eye calibration (step 8.1) |
 | Collision pairs that are switched off | [`config/lrmate200id_wall_camera.srdf`](../env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/lrmate200id_wall_camera.srdf) (`disable_collisions`) | only pairs that can never touch in our cell; if you add, move or rename parts, check that no pair that can touch in your cell is switched off |
 | Joint limits | [`config/joint_limits.yaml`](../env_packages/fanuc_lrmate200id_camera_wall_moveit_config/config/joint_limits.yaml) | read from our controller; compare with yours |
@@ -179,13 +179,16 @@ After a change:
 
 ## 7. Detection models
 
-The publishers run two ONNX models on every image:
+Each publisher runs two ONNX models on every image, with its own pair per camera type (2D: RGB ceiling cameras,
+3D: IR intensity image of the flange camera):
 
-- a **detector** (RTMDet-tiny) that finds the animal's head,
-- a **keypoint model** (RTMPose-m) with 4 keypoints: `right_ear`, `left_ear`, `nose`, `neck`. The robot follows the
+- a **detector** (RTMDet-s) that finds the animal's head (class `piglet_head`); the 3D detector also finds `hand` and
+  `gripper`. Only boxes of `detection.target_class` are followed;
+- a **keypoint model** (RTMPose-l) with 4 keypoints: `right_ear`, `left_ear`, `nose`, `neck`. The robot follows the
   neck; the nose gives the orientation.
 
-Put the `.onnx` files into `ids_publishers/models/` and enter their paths in `config.yaml` (`detection`). Each model
+Put the `.onnx` files into `ids_publishers/models/` and enter their paths in `config.yaml` (`detection`:
+`detector_2d`, `keypoints_2d`, `detector_3d`, `keypoints_3d`). Each model
 needs a `.json` file with the same name next to it: input size, layout, colour order, normalisation (`mean`, `std`),
 class names (RTMDet) or keypoint names (RTMPose). The keys that are read are in
 `ids_publishers/lib/onnx_rtmdet_model.py` and `onnx_rtmpose_model.py`.

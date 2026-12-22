@@ -7,8 +7,8 @@
 # The correction is added to every depth value: depth_corrected = depth + depth_offset_mm.
 # Read at startup by ../../ids_publishers/ids_3d_target_pub.py as the default of --depth-offset.
 #
-# Cause: the camera runs with Scan3dOutputMode = UncalibratedC, so the factory extrinsics of the 3D data
-# (stored in the camera's LensCalibrationData, write-protected) are not applied; the offset is therefore
-# corrected in software.
+# The camera (Scan3dOutputMode UncalibratedC, the only mode it offers; component "Range") gives the distance along
+# each pixel's ray; ids_3d_target_pub.py (ShmCamera) converts it to Z along the optical axis. In the reference cell
+# the remaining offset is about 0 over the whole image; check yours in the centre and at the image edge.
 
-depth_offset_mm: -21.0
+depth_offset_mm: 0.0

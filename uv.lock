@@ -59,7 +59,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ids-shm", path = "/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl" },
+    { name = "ids-shm", path = "/opt/ids_shm/ids_shm-1.0.12-py3-none-any.whl" },
     { name = "matplotlib", specifier = ">=3.9" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "onnxruntime-gpu", extras = ["cuda", "cudnn"], specifier = "==1.31.1" },
@@ -148,8 +148,8 @@ wheels = [
 
 [[package]]
 name = "ids-shm"
-version = "1.0.11"
-source = { path = "/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl" }
+version = "1.0.12"
+source = { path = "/opt/ids_shm/ids_shm-1.0.12-py3-none-any.whl" }
 dependencies = [
     { name = "ids-peak" },
     { name = "ids-peak-common" },
@@ -161,7 +161,7 @@ dependencies = [
     { name = "pyyaml" },
 ]
 wheels = [
-    { filename = "ids_shm-1.0.11-py3-none-any.whl", hash = "sha256:fb7e44c88512cd688ffe27ae2211b258f067636ede203ce2b10c585a59b0911d" },
+    { filename = "ids_shm-1.0.12-py3-none-any.whl", hash = "sha256:ff631359a8bdc11ccfc6635a7c513fc71b643432428125535447ecd2ffda6c10" },
 ]
 
 [package.metadata]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tracking metrics of one follower run from its rosbag: how well the
-camera follows the marten (lag, error, overshoot, swinging).
+camera follows the piglet (lag, error, overshoot, swinging).
 
 Used for the follower comparisons (--target-velocity, Kalman, lead). One bag can hold several
 follower runs: give the time window of one (local clock time, from the
@@ -14,21 +14,21 @@ log file name / its first and last status line).
 
 "Truth" = the 3D points (table frame, >= 30 mm above the table, like
 the follower), lightly smoothed (3 points). "Camera aim" = where the
-optical axis of the 3D camera meets the marten's height, from the
+optical axis of the 3D camera meets the piglet's height, from the
 measured joint states (FK + the camera calibration of
 kinematics/inverse_kinematics_wall.py). Both in mm, table frame.
 
 Printed per run:
-  lag          shift (ms) of the marten track that best matches the
+  lag          shift (ms) of the piglet track that best matches the
                camera (moving > 50 mm/s)
-  error        |camera aim - marten| by marten speed (median, p95)
-  path         camera path length / marten path length (> 1 = extra
+  error        |camera aim - piglet| by piglet speed (median, p95)
+  path         camera path length / piglet path length (> 1 = extra
                motion, swinging)
-  turns        camera past the marten's turning points (x and y
+  turns        camera past the piglet's turning points (x and y
                separately, prominence > 30 mm), mm; < 0 = never reached
   hard stops   camera past the stop point after a fast move (> 250
                mm/s, then < 60 mm/s for 0.4 s), mm
-  along/across camera error along / across the marten's direction of
+  along/across camera error along / across the piglet's direction of
                motion after removing the lag (moving > 80 mm/s): along
                = surging ahead / falling back, across = sideways
 """
@@ -82,7 +82,7 @@ def read_bag(bag, t0, t1):
             m = deserialize_message(data, get_message(types[topic]))
             st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
             if t0 <= st < t1:
-                pts.append((m.header.frame_id or "wbase", st, (m.point.x, m.point.y, m.point.z)))
+                pts.append((m.header.frame_id or "wbase", st, (m.neck.x, m.neck.y, m.neck.z)))
         elif topic == "/joint_states" and t0 - 1 <= t < t1 + 1:
             m = deserialize_message(data, get_message(types[topic]))
             d = dict(zip(m.name, m.position))
@@ -106,7 +106,7 @@ def read_bag(bag, t0, t1):
 
 
 def prepare(P, js, T_tb):
-    """Run dict: times t, raw xy, smoothed xy sm, marten speed v
+    """Run dict: times t, raw xy, smoothed xy sm, piglet speed v
     (mm/s), segment ids seg, height z, camera aim xy aim, error err.
 
     """
@@ -137,7 +137,7 @@ def prepare(P, js, T_tb):
 
 
 def truth_xy(R, T):
-    """Smoothed marten xy at time T (interpolated, same segment) or None."""
+    """Smoothed piglet xy at time T (interpolated, same segment) or None."""
     t = R["t"]
     j = np.searchsorted(t, T)
     if j == 0 or j >= len(t) or R["seg"][j - 1] != R["seg"][j]:
@@ -158,7 +158,7 @@ def lag(R):
 
 
 def turns(R):
-    """Camera past the marten's turning points (x, y separately), mm."""
+    """Camera past the piglet's turning points (x, y separately), mm."""
     t, sm, aim, seg = R["t"], R["sm"], R["aim"], R["seg"]
     ov = []
     for ax in (0, 1):
@@ -240,14 +240,14 @@ def main():
     path = np.sum(np.hypot(*np.diff(R["aim"], axis=0).T)[ok]) / np.sum(np.hypot(*np.diff(R["sm"], axis=0).T)[ok])
     al, ac = along_across(R, tau)
     print(f"{a.name}: {len(R['t'])} 3D points, {R['t'][-1] - R['t'][0]:.0f} s, moving {moving:.0f} s, "
-          f"marten speed p95 {np.percentile(v, 95):.0f} mm/s")
+          f"piglet speed p95 {np.percentile(v, 95):.0f} mm/s")
     print(f"  lag                  {tau * 1000:.0f} ms")
     for lo, hi, lab in ((0, 20, "still"), (20, 100, "slow 20-100"), (100, 200, "medium 100-200"),
                         (200, 1e9, "fast > 200")):
         m = (v >= lo) & (v < hi)
         if m.sum() >= 10:
             print(f"  error {lab:15} median {np.median(e[m]):5.1f}  p95 {np.percentile(e[m], 95):5.1f} mm  (n {m.sum()})")
-    print(f"  path                 {path:.2f} x the marten's")
+    print(f"  path                 {path:.2f} x the piglet's")
     print(f"  turns (mm)           {stat(turns(R))}   median / p90 / max")
     print(f"  hard stops (mm)      {stat(hard_stops(R))}")
     print(f"  along (mm)           {stat(al, '{:.1f}')}")

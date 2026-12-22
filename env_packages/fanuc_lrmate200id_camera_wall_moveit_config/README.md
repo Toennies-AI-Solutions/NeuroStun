@@ -67,10 +67,10 @@ collision-free with MoveIt.
 
 Measured with `ros2 run moveit_setup_assistant collisions_updater`, but only what can never collide is switched off:
 fixed cell parts among each other, the robot base on the bracket, J1 (turns in place at the wall) against the cell, the two static 2D cameras
-(`rgb_camera_1`, `rgb_camera_2`, lens 2.00 m high) against the cell, the base and J1,
-the upper arm against the table, robot-internal pairs from the MoveIt Setup Assistant, and the camera parts that are rigid on J6.
+(`rgb_camera_1`, `rgb_camera_2`, lens 2.00 m high) and their bars (`camera_bar_1`, `camera_bar_2`) against the cell, the base and J1,
+the upper arm against the table, robot-internal pairs as in FANUC's `lrmate200id.srdf`, and the camera parts that are rigid on J6.
 The sampling result "never" for the arm against the cell is **not** used (random joint angles rarely point down; it
-called J4..J6 and the camera against the table "never"). Checked: J2 against the portal frame and bracket, J2..J6 and the 3D camera against the 2D cameras, J3..J6 and the
+called J4..J6 and the camera against the table "never"). Checked: J2 against the portal frame and bracket, J2..J6 and the 3D camera against the 2D cameras and their bars, J3..J6 and the
 camera against the portal frame, bracket, table (and ceiling), the camera against J1..J5.
 
 ## Not done yet / to check

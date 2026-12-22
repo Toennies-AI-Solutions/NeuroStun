@@ -23,14 +23,22 @@ offset = measured depth at the marker centre - ArUco z (mm).  Positive:
 the depth map says the marker is farther away than it is.
 Depth and intensity image are on the same pixel grid (same sensor, same
 undistortion), so the corners found in the intensity image are valid in
-the depth map.  The depth map is Z along the optical axis (Coord3D_C),
-like the ArUco z.
+the depth map.  The depth map is Z along the optical axis, like the
+ArUco z: ShmCamera converts the camera's range (distance along each
+pixel's ray, Coord3D_C16 "Range" in UncalibratedC) to Z.
 
 How to measure: position the camera above the marker with the robot
 (pendant), looking at it roughly
 straight down, at one distance; press m in the window -> --frames
 frames are averaged into one row of the table.  Repeat at other
-distances (e.g. 200, 300, 400, 500, 600 mm).  q (or Esc) ends: the
+distances (e.g. 200, 300, 400, 500, 600 mm).  + / - change the
+exposure time live (x1.25 per key, within EXPOSURE_RANGE_US: a much
+longer one stopped the camera; ids_shm 1.0.12 exposure control,
+needs Controls: ExposureController: True in the camera's ids_shm
+config); the value applied is shown and saved per row
+(exposure_us).  The camera keeps the last value after the script
+ends, until its ids_shm service is restarted (then the config value
+again).  q (or Esc) ends: the
 table, a linear fit offset = a + b * distance and a CSV
 (debug/logs/depth_offset_<date>_<time>.csv) are written.
 The script does not move the robot; it reads the camera through
@@ -68,7 +76,9 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ids_publishers"))
 from ids_3d_target_pub import ShmCamera, DEFAULT_SERIAL, DEBUG_DIR
 
-WINDOW = "depth_offset_check  (m = measure, q = quit)"
+WINDOW = "depth_offset_check  (m = measure, +/- = exposure, q = quit)"
+EXPOSURE_RANGE_US = (25.0, 1000.0)   # +/- stay inside: much longer stopped the camera (no frames, 21.12.2026)
+EXPOSURE_STEP = 1.25                 # factor per + / - key
 
 
 def detect(gray, dictionary, marker_id):
@@ -137,7 +147,8 @@ def measure(gray, depth, corners, R, t, K, margin):
     # depth-plane tilt: normal of the fitted plane in camera coordinates (Z = a*u + b*v + c, u = fx*X/Z + cx ...)
     na = np.array([coef[0] * K[0, 0], coef[1] * K[1, 1], 0.0])             # dZ/dX*Z, dZ/dY*Z (small-angle)
     tilt = np.degrees(np.arctan(np.hypot(*na[:2]) / max(depth_centre, 1e-6)))
-    return {"aruco_z": t[2], "aruco_dist": np.linalg.norm(t), "tilt_deg": tilt, "n_px": int(keep.sum()),
+    return {"aruco_z": t[2], "aruco_dist": np.linalg.norm(t), "u_px": uc, "v_px": vc, "tilt_deg": tilt,
+            "n_px": int(keep.sum()),
             "depth_mean": d[keep].mean(), "depth_median": np.median(d[keep]), "depth_std": res[keep].std(),
             "depth_centre": depth_centre, "offset": offset,
             "offset_white": offset + (res[keep & white].mean() if (keep & white).any() else np.nan),
@@ -145,7 +156,7 @@ def measure(gray, depth, corners, R, t, K, margin):
             "mask": inner}
 
 
-COLUMNS = ["aruco_z", "aruco_dist", "tilt_deg", "n_px", "depth_mean", "depth_median", "depth_std", "depth_centre",
+COLUMNS = ["aruco_z", "aruco_dist", "u_px", "v_px", "tilt_deg", "n_px", "depth_mean", "depth_median", "depth_std", "depth_centre",
            "offset", "offset_white", "offset_black"]
 
 
@@ -168,6 +179,11 @@ def main():
     dictionary = getattr(cv2.aruco, args.dict)
     cam = ShmCamera(args.serial)
     K = cam.K                                            # the images are undistorted: no distortion in solvePnP
+    try:
+        exposure = cam.sub.controls.exposure             # ids_shm live exposure control (producer applies it)
+    except Exception as e:                               # noqa: BLE001 - older ids_shm / no control block
+        exposure = None
+        print(f"exposure control not available ({e}): + / - do nothing")
     print(f"depth offset {args.depth_offset:+.1f} mm is added to every depth value")
     cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
     rows, collecting = [], []
@@ -195,6 +211,8 @@ def main():
                          f"{res['offset_black']:+.1f}"]
             else:
                 lines = ["no marker" if corners is None else "marker found, no valid depth / pose"]
+            if exposure is not None:
+                lines.append(f"{exposure.status}" + (" (applying ...)" if exposure.pending else "") + "  +/- to change")
             if collecting:
                 lines.append(f"measuring {len(collecting)}/{args.frames} ...")
             for k, text in enumerate(lines):
@@ -208,17 +226,31 @@ def main():
             if collecting and len(collecting) >= args.frames:
                 vals = {c: float(np.mean([r[c] for r in collecting])) for c in COLUMNS}
                 vals["offset_std_frames"] = float(np.std([r["offset"] for r in collecting]))
+                vals["exposure_us"] = float(exposure.value_us) if exposure is not None else float("nan")
                 rows.append(vals)
-                print(f"#{len(rows)}: ArUco z {vals['aruco_z']:7.1f} mm | depth {vals['depth_mean']:7.1f} mm | "
+                print(f"#{len(rows)}: marker centre at pixel ({vals['u_px']:.0f}, {vals['v_px']:.0f}) | "
+                      f"ArUco z {vals['aruco_z']:7.1f} mm | depth {vals['depth_mean']:7.1f} mm | "
                       f"offset {vals['offset']:+6.1f} mm (white {vals['offset_white']:+6.1f}, black "
                       f"{vals['offset_black']:+6.1f}, frame std {vals['offset_std_frames']:.1f}) | "
-                      f"tilt {vals['tilt_deg']:.1f} deg")
+                      f"tilt {vals['tilt_deg']:.1f} deg | exposure {vals['exposure_us']:.0f} us")
                 collecting = []
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
+            if key in (ord("+"), ord("="), ord("-")) and exposure is not None:
+                us = exposure.value_us * (EXPOSURE_STEP if key != ord("-") else 1.0 / EXPOSURE_STEP)
+                us = min(max(us, EXPOSURE_RANGE_US[0]), EXPOSURE_RANGE_US[1])
+                exposure.set_us(us)
+                print(f"exposure -> {us:.0f} us (allowed {EXPOSURE_RANGE_US[0]:g}..{EXPOSURE_RANGE_US[1]:g} us)")
+                if collecting:
+                    collecting = []
+                    print("exposure changed: running measurement cancelled, press m again")
+                continue
             if key == ord("m"):
+                if exposure is not None and exposure.pending:
+                    print("exposure not applied yet - press m again in a moment")
+                    continue
                 if res is None:
                     print("no marker / no valid depth - not measured")
                 else:
@@ -234,7 +266,7 @@ def main():
         return
     os.makedirs(os.path.expanduser(args.out), exist_ok=True)
     path = os.path.join(os.path.expanduser(args.out), time.strftime("depth_offset_%Y%m%d_%H%M%S") + ".csv")
-    cols = COLUMNS + ["offset_std_frames"]
+    cols = COLUMNS + ["offset_std_frames", "exposure_us"]
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols)

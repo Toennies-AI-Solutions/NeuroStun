@@ -3,13 +3,16 @@
 bracket: own IK (../kinematics/inverse_kinematics_wall.py) + Ruckig
 trajectories.
 
-Follow a moving target (the marten), as fast as allowed. Points from
+Follow a moving target (the piglet), as fast as allowed. Points from
 /target_point_2d are followed by default; a fresh point from
 /target_point_3d takes over, and following returns to 2D after
 --three-d-timeout seconds without a 3D point. 3D points less than
 --min-height-3d mm (default 30) above the table are dropped before that
-(the 3D camera sometimes takes the table for the marten); they never
-take over from 2D. Both topics carry custom_msgs/TargetPoints, as sent
+(the 3D camera sometimes takes the table for the piglet); they never
+take over from 2D. The kept 3D points are smoothed by a One-Euro
+filter in the table frame (FILTER_*): strong while the piglet stands
+still (the neck keypoint flips ~2 mm between neighbouring positions),
+almost none while it moves. Both topics carry custom_msgs/TargetPoints, as sent
 by ids_publishers/ids_2d_target_pub.py and ids_3d_target_pub.py (m;
 frame wbase = default, base_link, world, table). Every selected point replaces the running
 motion.
@@ -49,7 +52,7 @@ its z is horizontal), so it is only used as an input frame.
      the joint margin if it gains MARGIN_GAIN (see solve())
   3. Ruckig: jerk-limited trajectory from the current motion state to
      the new angles, joint_limits.yaml x --speed. 2D point more than
-     CART_MIN_MM (600 mm) away (e.g. a jump to the other camera):
+     CART_MIN_MM (300 mm) away (e.g. a jump to the other camera):
      Ruckig plans the tool instead (the point the camera is aimed at;
      x, y, z, turn about the vertical; a straight line), every CART_DT s converted to
      joints by the IK (tool_pose()), so it stays pointing down at its
@@ -63,17 +66,18 @@ its z is horizontal), so it is only used as an input frame.
      robot keeps going to the previous one
   5. sent to joint_trajectory_controller, starting --lead after the
      point arrived; the controller blends smoothly
-  --target-velocity (3D points while the marten moves): a velocity
-     command instead of a move to rest at the point, every point:
-         joint velocity = --servo-ff x marten velocity (feed-forward,
+  --target-velocity (on by default, --no-target-velocity = off; 3D
+     points while the piglet moves): a velocity command instead of a
+     move to rest at the point, every point:
+         joint velocity = --servo-ff x piglet velocity (feed-forward,
              through the IK: the pose VEL_DT later along it)
            + --servo-gain x (IK of the target - commanded joints)
-     marten position and velocity = line fit over the last VEL_POINTS
+     piglet position and velocity = line fit over the last VEL_POINTS
      3D points (x-y, capture times); on from VEL_ON, off below VEL_OFF
      (hysteresis); the target = the fitted position moved on by that
      velocity for its age (at most SERVO_MAX_AHEAD_MM). Defaults from
      an offline simulation (60 ms latency, hand-like and sine motion):
-     feed-forward below 1 lowers the overshoot when the marten stops /
+     feed-forward below 1 lowers the overshoot when the piglet stops /
      turns (the velocity estimate is ~130 ms old) for a little more
      lag. Robot runs (--speed 0.3, lead 6 ms): gain 4 / ff
      0.8 -> lag 120-140 ms (normal follower 240 ms), ~10-30 mm past
@@ -114,7 +118,7 @@ Usage:
         [--agree-mm MM] [--deadband XY Z]
         [--min-height-3d MM] [--debug [DIR]] [--controller-topic T]
         [--test-circle RADIUS_MM] [--test-period S] [--real]
-        [--target-velocity [--servo-gain K] [--servo-ff F]]
+        [--no-target-velocity] [--servo-gain K] [--servo-ff F]
 """
 
 import argparse
@@ -160,9 +164,10 @@ LIMITS_FILE = (Path(__file__).resolve().parent.parent / "env_packages" / "fanuc_
                / "config" / "joint_limits.yaml")
 LAUNCH = "fanuc_lrmate200id_camera_wall_moveit_config lrmate200id_camera_wall_moveit.launch.py"
 
-# mm: default camera (optical centre) distance above the target point (2D and 3D). With the table at 0.680 m: no
-# point below wbase skipped for a neck up to ~184 mm above the table (IK), and the 3D camera keeps the head in the
-# image in fast moves (at 200 mm it left the image). A higher table needs a smaller distance (J3 limit below wbase).
+# mm: default camera (optical centre) distance above the target point (2D and 3D). No point below wbase skipped for
+# a neck up to ~0.864 m above the floor (IK; table 0.640 m + neck 220 mm = 0.860 m),
+# and the 3D camera keeps the head in the image in fast moves (at 200 mm it left the image). A higher
+# neck needs a smaller distance (J3 limit below wbase).
 DISTANCE = float(CONFIG["follow"]["distance_mm"])   # config.yaml: follow.distance_mm
 FLANGE = "flange"        # flange link of the IK (ik.fk)
 CAMERA = "camera_optical"  # camera frame (OpenCV: Z = viewing direction), child of the flange in the URDF
@@ -171,7 +176,7 @@ CAMERA = "camera_optical"  # camera frame (OpenCV: Z = viewing direction), child
 TURN_FIRST = list(range(-180, 180, 15))
 MIN_MARGIN = 10.0        # deg, a turn is only taken if every joint stays this far from its limit
 # deg, joints that may come nearer to their limit than MIN_MARGIN (limit_margin()): J3 right below wbase with the
-# marten ~200 mm high needs -61..-63 (limit -70); with MIN_MARGIN the robot would stand still there
+# piglet ~200 mm high needs -61..-63 (limit -70); with MIN_MARGIN the robot would stand still there
 JOINT_MARGIN = {"J3": 5.0}
 MARGIN_GAIN = 2.0        # deg, another turn than the wanted / least-motion one only if it has this much more margin
 WRIST_MIN = 10.0         # deg, wrist singularity: the tool is tilted until J5 x cos(J4) is at least this (tool_pose())
@@ -190,26 +195,36 @@ TOPIC_3D = "/target_point_3d"
 THREE_D_TIMEOUT = 0.5
 MIN_3D_POINTS = 3        # 3D only takes over from 2D after this many 3D points in a row (single wrong detections)
 RUN_GAP_3D = 0.3         # s, a longer gap between two 3D points starts the count again
+# One-Euro filter of the 3D points (table frame): cutoff = FILTER_MIN_CUTOFF + FILTER_BETA x x-y speed (mm/s). Tuned
+# offline on the bags of 15.12.2026: frames where a still piglet's point jumps > 1 mm 3.9 % -> 0.3 %; while it
+# moves (> 80 mm/s) the error grows from 1.8 to 2.2 mm (mean)
+FILTER_MIN_CUTOFF = 1.0  # Hz, cutoff of a still point (lower = smoother, slower to follow a start)
+FILTER_BETA = 0.1        # Hz per mm/s, cutoff rise with the speed (higher = less lag while moving, more jitter)
+FILTER_D_CUTOFF = 1.0    # Hz, cutoff of the speed estimate
 MIN_2D_POINTS = 2        # after a switch to 2D (and at the start): drive only once this many new 2D points agree
 RUN_GAP_2D = 1.0         # s, a longer gap between two 2D points starts the count again (2D comes at ~3 Hz)
 AGREE_MM = 100.0         # mm (x-y, table), points in a row only count if each is this close to the previous one
-# mm (x-y, height): a target closer than this to the last sent one does not move the robot. 3 / 4: 3D points of a
-# still marten at 300 mm scatter 1.2 mm (x-y) / 1.1 mm (height) std, p99 3.2 / 3.8 mm, so the noise alone rarely
-# moves the robot; deadband 0 gave 1.0 mm median error at rest (5 / 8: 6.3 mm)
+# mm (x-y, height): a target closer than this to the last sent one does not move the robot. Unfiltered 3D points of
+# a still piglet at 300 mm scatter 1.2 mm (x-y) / 1.1 mm (height) std, p99 3.2 / 3.8 mm. 3 / 4 also stops the robot
+# and the 3D camera rocking each other up: a small camera move (~1.5 mm) shifts the measured neck of a still piglet
+# ~2 mm the other way (bags of 15.12.2026), so 1.5 mm made the robot oscillate ~3 times per second, also with the
+# One-Euro filter; deadband 0 gave 1.0 mm median error at rest (5 / 8: 6.3 mm)
 DEADBAND = tuple(float(v) for v in CONFIG["follow"]["deadband_mm"])   # config.yaml: follow.deadband_mm
 HOLD = "hold"            # handle_point(): target inside the deadband, nothing sent (not a skip)
-# --target-velocity (3D points): velocity command = marten velocity + --servo-gain x position error
-VEL_POINTS = 5           # 3D points (~130 ms at 30 fps) of the line fit for the marten's velocity
-VEL_ON = 50.0            # mm/s (x-y): the velocity command starts from this marten speed ...
+# --target-velocity (3D points): velocity command = piglet velocity + --servo-gain x position error
+VEL_POINTS = 5           # 3D points (~130 ms at 30 fps) of the line fit for the piglet's velocity
+VEL_ON = 50.0            # mm/s (x-y): the velocity command starts from this piglet speed ...
 VEL_OFF = 25.0           # mm/s: ... and stops below this one (then to rest at the point, deadband on)
-VEL_DT = 0.05            # s, second IK this much later along the marten velocity -> joint velocity
+VEL_DT = 0.05            # s, second IK this much later along the piglet velocity -> joint velocity
 VEL_LIMIT = 0.8          # commanded joint velocity at most this x the joint velocity limits (--speed)
 SERVO_GAIN = 4.0         # 1/s, default --servo-gain: position error corrected at this rate
-SERVO_FF = 0.8           # default --servo-ff: fraction of the marten velocity commanded directly
+SERVO_FF = 0.8           # default --servo-ff: fraction of the piglet velocity commanded directly
 SERVO_HOLD = 0.15        # s the joints keep the commanded velocity before the braking tail
 SERVO_MAX_AHEAD_MM = 50.0   # mm (x-y), the target is moved on by the velocity for its age, at most this far
 SERVO_MAX_ERR_MM = 150.0    # mm (x-y), camera further from the target: a move to rest first (a jump)
-MIN_HEIGHT_3D = 30.0     # mm, a 3D point must be at least this high above the table (else: table taken for the marten)
+MIN_HEIGHT_3D = 30.0     # mm, a 3D point must be at least this high above the table (else: table taken for the piglet)
+HAND_HOLD = 0.5          # s, safety: a hand in the 3D image (TargetPoints.hand_detected) brakes the robot; it follows
+                         # again only when no hand was seen for this long
 LEAD = 0.006             # s, default --lead: a new trajectory starts this long after the point arrived (IK + checks;
                          # calc ~1.6 ms, max ~5 ms)
 SAMPLE_DT = 0.01         # s between the trajectory points sent to the controller
@@ -225,7 +240,7 @@ CART_START_TOL = 0.2     # deg: the first IK point of a path must match the star
                          # joint move, e.g. the first approach)
 CART_K_MIN = 0.2         # a straight path that would need less than this x the tool limits (e.g. through the wrist
                          # singularity, J4 / J6 spin) is not used: joint move instead
-CART_MIN_MM = 600.0      # mm (x-y): a straight path only for 2D points this far from the tool (e.g. a jump to the
+CART_MIN_MM = 300.0      # mm (x-y): a straight path only for 2D points this far from the tool (e.g. a jump to the
                          # other camera); shorter moves are joint moves (small dip, quicker)
 # check_cell(): TF (the URDF, what this node uses) and the files the wall IK and the analysis tools use
 # (hand_eye_result.yaml, TABLE_Z / MOUNT_* of inverse_kinematics_wall.py) must agree this well
@@ -249,7 +264,7 @@ def load_limits(speed):
             [data[j]["max_jerk"] * speed for j in JOINTS])
 
 
-wrap = ik.wrap           # wrap an angle (rad) to [-pi, pi); also used by follow_target_orientation.py
+wrap = ik.wrap           # wrap an angle (rad) to [-pi, pi); also used by follow_target_head_orientation.py
 
 
 def tf_matrix(ts):
@@ -264,6 +279,38 @@ def tf_matrix(ts):
                   [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                   [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
     return ik.homog(R, [t.x, t.y, t.z])
+
+
+class OneEuro:
+    """One-Euro filter (Casiez et al., 2012) of a 3D point (mm): a
+    low-pass whose cutoff rises with the x-y speed, so a still point is
+    smoothed strongly and a moving one followed with little lag. A gap
+    of more than RUN_GAP_3D starts it again at the new point.
+
+    """
+
+    def __init__(self, min_cutoff=FILTER_MIN_CUTOFF, beta=FILTER_BETA, d_cutoff=FILTER_D_CUTOFF):
+        self.min_cutoff, self.beta, self.d_cutoff = min_cutoff, beta, d_cutoff
+        self.t = self.x = self.dx = None
+
+    @staticmethod
+    def alpha(cutoff, dt):
+        """Smoothing factor of a first-order low-pass with `cutoff` (Hz) for the step `dt` (s)."""
+        r = 2.0 * math.pi * cutoff * dt
+        return r / (r + 1.0)
+
+    def __call__(self, t, p):
+        """Filtered point for the point `p` (mm, x y z) at time `t` (s)."""
+        p = np.asarray(p, dtype=float)
+        if self.t is None or not 0.0 < t - self.t <= RUN_GAP_3D:
+            self.t, self.x, self.dx = t, p, np.zeros(3)
+            return p
+        dt, self.t = t - self.t, t
+        a = self.alpha(self.d_cutoff, dt)
+        self.dx = a * (p - self.x) / dt + (1.0 - a) * self.dx
+        a = self.alpha(self.min_cutoff + self.beta * math.hypot(self.dx[0], self.dx[1]), dt)
+        self.x = a * p + (1.0 - a) * self.x
+        return self.x
 
 
 class JointPath:
@@ -397,6 +444,8 @@ class FollowTarget(Node):
     The main loop is in main(); it calls next_point() and handle_point()
     for every new point.
     """
+
+    FILTER_3D = True      # smooth the kept 3D points (OneEuro); a subclass with its own filter sets False
     def __init__(self, args):
         """Set up limits, state, subscriptions (joints, 2D and 3D
         targets), the trajectory publisher and clients.
@@ -413,6 +462,7 @@ class FollowTarget(Node):
         self.last_3d_at = None                 # monotonic time when a 3D point was received
         self.run_3d = 0                        # agreeing 3D points in a row, for --min-3d-points
         self.prev_3d_xy = None                 # x-y (mm, table) of the previous 3D point
+        self.filter_3d = OneEuro() if self.FILTER_3D else None   # smooths the kept 3D points (table frame)
         self.hist_3d = deque(maxlen=VEL_POINTS)   # (capture time s, x, y mm table) of the last 3D points
         self.servo_on = False                  # --target-velocity: velocity command active (hysteresis)
         self.run_2d = 0                        # agreeing new 2D points in a row, for --min-2d-points
@@ -447,6 +497,8 @@ class FollowTarget(Node):
         self.otg_flange = Ruckig(4)                    # straight path: x, y, z (table, m), turn about the vertical
         self.flange_k = 1.0                            # speed factor of the last straight path (guess for the next)
         self.calc_s = 0.0                              # s, recent calculation time of a point (sets the lead)
+        self.hand_until = None                         # monotonic time until which a seen hand stops the robot
+        self.hand_stopped = False                      # braked for a hand, no moves until hand_seen() is False
 
     # ---- callbacks
     def on_joints(self, msg):
@@ -469,6 +521,8 @@ class FollowTarget(Node):
         points in a row, see --min-2d-points).
 
         """
+        if not msg.neck_valid:                    # no neck in this frame (e.g. only the nose): nothing to follow
+            return
         self.latest_2d = msg
         self.stats["in"] += 1
         now = time.monotonic()
@@ -500,9 +554,13 @@ class FollowTarget(Node):
         A point less than --min-height-3d above the table is dropped: it
         is not stored and does not count as a fresh 3D point, so it
         cannot take over from 2D (the 3D camera sometimes takes the
-        table for the marten).
+        table for the piglet).
 
         """
+        if msg.hand_detected:                     # safety: a hand in the 3D image stops the robot (main loop)
+            self.hand_until = time.monotonic() + HAND_HOLD
+        if not msg.neck_valid:                    # no neck in this frame (e.g. only the hand): nothing to follow
+            return
         self.stats["in"] += 1
         try:
             height = self.to_table_mm(msg)[2]                           # mm above the table
@@ -515,7 +573,9 @@ class FollowTarget(Node):
                 self.debug_point("3d", msg, "dropped: below --min-height-3d")
             return
         now = time.monotonic()
-        xy = self.xy_mm(msg)
+        xy = self.xy_mm(msg)                                            # raw: agreement and velocity fit
+        if self.filter_3d is not None and height is not None:
+            self.smooth_3d(msg)
         agree = (self.last_3d_at is not None and now - self.last_3d_at < RUN_GAP_3D and xy is not None
                  and self.prev_3d_xy is not None and np.hypot(*(xy - self.prev_3d_xy)) < self.args.agree_mm)
         self.run_3d = self.run_3d + 1 if agree else 1
@@ -530,6 +590,21 @@ class FollowTarget(Node):
         if self.dbg:
             self.debug_point("3d", msg, "used")
 
+    def smooth_3d(self, msg):
+        """Replace the point of the 3D message `msg` in place by the
+        One-Euro filtered one (filter_3d) at its capture time; the
+        message is then in the table frame (the nose converted too).
+
+        """
+        stamp = Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
+        p = self.to_table_mm(msg)
+        nose = self.to_table_mm_point(msg.header, msg.nose) if msg.nose_valid else None
+        f = self.filter_3d(stamp if stamp > 0 else time.monotonic(), p)
+        msg.header.frame_id = TABLE
+        msg.neck.x, msg.neck.y, msg.neck.z = (float(v) / 1000.0 for v in f)
+        if nose is not None:
+            msg.nose.x, msg.nose.y, msg.nose.z = (float(v) / 1000.0 for v in nose)
+
     def xy_mm(self, msg):
         """x-y of a point on the table (mm), or None if its frame is
         unknown.
@@ -539,6 +614,13 @@ class FollowTarget(Node):
             return self.to_table_mm(msg)[:2]
         except tf2_ros.TransformException:
             return None
+
+    def hand_seen(self):
+        """True while a hand was seen in the 3D image less than HAND_HOLD
+        s ago (TargetPoints.hand_detected): the robot stays stopped.
+
+        """
+        return self.hand_until is not None and time.monotonic() < self.hand_until
 
     def next_point(self):
         """Return the newest not yet handled point of the active source,
@@ -729,7 +811,7 @@ class FollowTarget(Node):
         frame (mm), see to_table_mm_point().
 
         """
-        return self.to_table_mm_point(msg.header, msg.point)
+        return self.to_table_mm_point(msg.header, msg.neck)
 
     def to_table_mm_point(self, header, p):
         """Convert point `p` (m) given in header.frame_id to the table
@@ -808,10 +890,20 @@ class FollowTarget(Node):
         """
         return self.T_fl_cam
 
+    def view_offset(self):
+        """Camera minus the point it is aimed at (m, table) of the pose
+        without tilt (straight_pose()): --distance above, --offset to
+        the side. Subclasses can place the camera elsewhere on the line
+        through the point (follow_target_head_pose.py).
+
+        """
+        return np.array([self.args.offset[0], self.args.offset[1], self.args.distance]) / 1000.0
+
     def straight_pose(self, p, turn):
         """Pose of the tool for the target `p` without tilt (see
-        tool_pose()): the camera --distance above `p` (+ --offset to the
-        side), aimed at it, image X axis at `turn`.
+        tool_pose()): the camera at `p` + view_offset() (--distance
+        above, --offset to the side), aimed at it, image X axis at
+        `turn`.
 
         p
             target point (m, table)
@@ -822,7 +914,7 @@ class FollowTarget(Node):
             4x4 pose of the tool (tool_T()) in the table frame (m)
 
         """
-        cam = p + np.array([self.args.offset[0], self.args.offset[1], self.args.distance]) / 1000.0
+        cam = p + self.view_offset()
         return ik.homog(ik.camera_rotation(p - cam, turn), cam)
 
     def tool_pose(self, p, turn):
@@ -974,7 +1066,7 @@ class FollowTarget(Node):
     def tool_xyzt(self, q):
         """Target point and turn of the tool pose of the joint angles
         `q` (rad), the exact inverse of tool_pose() (also with
-        --offset): the point --distance (+ --offset) along the viewing
+        --offset): the point |view_offset()| along the viewing
         direction; turn of the pose without tilt.
 
         return
@@ -983,7 +1075,7 @@ class FollowTarget(Node):
         """
         fp, R = ik.fk(q)
         T = self.T_table_base @ ik.homog(R, fp) @ self.tool_T()
-        d = np.array([self.args.offset[0], self.args.offset[1], self.args.distance]) / 1000.0
+        d = self.view_offset()
         axis, axis0 = T[:3, 2], -d / np.linalg.norm(d)                   # viewing direction, without tilt
         p = T[:3, 3] + np.linalg.norm(d) * axis
         # undo the tilt of tool_pose() exactly: it is a turn about a HORIZONTAL axis, which keeps its own direction,
@@ -1211,10 +1303,10 @@ class FollowTarget(Node):
         # never aim below the table; --aim table: always at the table surface
         z = 0.0 if self.args.aim == "table" else max(z, 0.0)
         # deadband: a target this close to the last sent one is noise (or the 3D camera's own motion), not the
-        # marten moving: send nothing, so the robot and the 3D camera cannot rock each other up
+        # piglet moving: send nothing, so the robot and the 3D camera cannot rock each other up
         target = np.array([x, y, z])
         fit = self.servo_velocity() if self.args.target_velocity and self.last_source == "3d" else None
-        if fit is None and self.sent_target is not None:            # moving with the marten: no deadband
+        if fit is None and self.sent_target is not None:            # moving with the piglet: no deadband
             d = target - self.sent_target
             if math.hypot(d[0], d[1]) < self.args.deadband[0] and abs(d[2]) < self.args.deadband[1]:
                 return HOLD
@@ -1270,7 +1362,7 @@ class FollowTarget(Node):
         self.goal = goal
         # deadband reference: the point of a move to rest. After a velocity command the robot ends 10-30 mm past
         # the raw target (it keeps the velocity, then brakes), so no reference: the next slow point always gets
-        # its move to rest onto the marten
+        # its move to rest onto the piglet
         self.sent_target = target if plan is None else None
         if plan is not None:
             self.stats["vel"] += 1
@@ -1281,7 +1373,7 @@ class FollowTarget(Node):
         return None
 
     def servo_velocity(self):
-        """Marten position and velocity for --target-velocity: line fit
+        """Piglet position and velocity for --target-velocity: line fit
         over the last VEL_POINTS 3D points (x-y, table, capture times).
 
         return
@@ -1307,7 +1399,7 @@ class FollowTarget(Node):
         joint velocity, keep it SERVO_HOLD s, braking tail.
 
         fit
-            marten position, its time, velocity (servo_velocity())
+            piglet position, its time, velocity (servo_velocity())
         target
             target point (x, y, z mm, table) as without the option (its
             z is used)
@@ -1322,7 +1414,7 @@ class FollowTarget(Node):
 
         """
         xy, t_fit, v = fit
-        ahead = v * (t_start.nanoseconds * 1e-9 - t_fit)               # where the marten is at t_start
+        ahead = v * (t_start.nanoseconds * 1e-9 - t_fit)               # where the piglet is at t_start
         n = np.hypot(*ahead)
         if n > SERVO_MAX_AHEAD_MM:
             ahead *= SERVO_MAX_AHEAD_MM / n
@@ -1333,7 +1425,7 @@ class FollowTarget(Node):
             return None
         if np.hypot(*(self.tool_xyzt(s["q"])[:2] - self.tool_xyzt(pos0)[:2])) * 1000 > SERVO_MAX_ERR_MM:
             return None                                                 # a jump: move there first
-        # feed-forward: the same pose VEL_DT later along the marten velocity
+        # feed-forward: the same pose VEL_DT later along the piglet velocity
         p2 = p.copy()
         p2[:2] += v * VEL_DT
         s2, _ = self.solve_at(p2, math.degrees(self.tool_xyzt(s["q"])[3]), s["q"])
@@ -1444,7 +1536,8 @@ class FollowTarget(Node):
 
         """
         st = self.stats
-        line = (f"{st['in']:3d} points, {st['sent']:3d} sent, {st['skipped']:3d} skipped, "
+        line = ("HAND: stopped | " if self.hand_stopped else "") + (
+                f"{st['in']:3d} points, {st['sent']:3d} sent, {st['skipped']:3d} skipped, "
                 f"slowest calc {st['calc'] * 1000:4.1f} ms")
         if self.goal is not None and self.joint_pos is not None:
             C = self.camera_pose(self.joint_pos)
@@ -1508,10 +1601,42 @@ def circle_publisher(node, topic, radius_mm, period):
         msg = TargetPoints()                      # nose_valid stays False: no orientation
         msg.header.frame_id = TABLE
         msg.header.stamp = node.get_clock().now().to_msg()
-        msg.point.x, msg.point.y = cx + radius_mm / 1000.0 * math.cos(a), cy + radius_mm / 1000.0 * math.sin(a)
-        msg.point.z = 0.0
+        msg.neck_valid = True
+        msg.neck.x, msg.neck.y = cx + radius_mm / 1000.0 * math.cos(a), cy + radius_mm / 1000.0 * math.sin(a)
+        msg.neck.z = 0.0
         pub.publish(msg)
     node.create_timer(0.05, tick)
+
+
+class QuietPipe:
+    """stdout / stderr that drops what it cannot write: the follower runs as
+    `python ... | tee log`, and Ctrl+C ends tee too; a print after that
+    raised BrokenPipeError and skipped the braking and the laser OFF
+    (21.12.2026).
+
+    """
+
+    def __init__(self, stream):
+        """Wrap `stream` (sys.stdout or sys.stderr)."""
+        self.stream = stream
+
+    def write(self, text):
+        """Write `text`; nothing if the pipe is gone."""
+        try:
+            return self.stream.write(text)
+        except OSError:                                   # BrokenPipeError is an OSError
+            return len(text)
+
+    def flush(self):
+        """Flush; nothing if the pipe is gone."""
+        try:
+            self.stream.flush()
+        except OSError:
+            pass
+
+    def __getattr__(self, name):
+        """Everything else from the wrapped stream."""
+        return getattr(self.stream, name)
 
 
 def main():
@@ -1519,6 +1644,7 @@ def main():
     until Ctrl+C (then brake).
 
     """
+    sys.stdout, sys.stderr = QuietPipe(sys.stdout), QuietPipe(sys.stderr)   # Ctrl+C with | tee: still brake, lasers OFF
     parser = argparse.ArgumentParser(description="Follow the target points with IK (posture A) + Ruckig: "
                                                  "the 3D camera looking straight down at them")
     parser.add_argument("--topic-2d", default=TOPIC_2D, help=f"2D target topic (default {TOPIC_2D})")
@@ -1566,15 +1692,15 @@ def main():
                         help="record the received points, every follower attempt (IK / Ruckig / collision check "
                              "timings) and the joint states as CSV into DIR/run_<date>_<time>/ "
                              f"(default DIR: {DEBUG_DIR}); summary at Ctrl+C")
-    parser.add_argument("--target-velocity", action="store_true",
-                        help="3D points while the marten moves (from {:.0f} mm/s): a velocity command = marten "
+    parser.add_argument("--target-velocity", action=argparse.BooleanOptionalAction, default=True,
+                        help="3D points while the piglet moves (from {:.0f} mm/s): a velocity command = piglet "
                              "velocity + --servo-gain x position error, instead of a move to rest at the point. "
-                             "Off by default".format(VEL_ON))
+                             "On by default; --no-target-velocity = a move to rest at every point".format(VEL_ON))
     parser.add_argument("--servo-gain", type=float, default=SERVO_GAIN, metavar="K",
                         help=f"1/s, with --target-velocity: position error corrected at this rate (default "
                              f"{SERVO_GAIN:g}; higher = closer but more prone to swinging)")
     parser.add_argument("--servo-ff", type=float, default=SERVO_FF, metavar="F",
-                        help=f"with --target-velocity: fraction of the marten velocity commanded directly "
+                        help=f"with --target-velocity: fraction of the piglet velocity commanded directly "
                              f"(default {SERVO_FF:g}; 1 = least lag, lower = less overshoot when it stops / turns)")
     parser.add_argument("--real", action="store_true",
                         help=f"run on the REAL robot (--speed at most {MAX_SPEED_REAL}); "
@@ -1606,6 +1732,15 @@ def main():
         while rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.002)
             msg = node.next_point()
+            if node.hand_seen():                  # safety: a hand in the 3D image stops the robot
+                if not node.hand_stopped:
+                    node.hand_stopped = True
+                    print(f"HAND in the 3D image: braking; following again {HAND_HOLD:g} s after the last hand")
+                    node.stop()
+                msg = None                        # points while the hand is there are dropped
+            elif node.hand_stopped:
+                node.hand_stopped = False
+                print(f"no hand for {HAND_HOLD:g} s: following again")
             if msg is not None:
                 t_calc = time.monotonic()
                 why = node.handle_point(msg)
@@ -1634,9 +1769,9 @@ def main():
             print(f"braking failed ({e}): the last trajectory runs to its end (it ends at rest)")
         raise SystemExit(1)
     finally:
+        node.destroy_node()                         # lasers off first: its spin still runs callbacks that log
         if node.dbg:
             node.dbg.close()
-        node.destroy_node()
         rclpy.shutdown()
 
 

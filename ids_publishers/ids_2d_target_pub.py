@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish a 2D-camera target point from RTMDet + RTMPose detections.
 
-This executable is the 2D target publisher of the marten-tracking
+This executable is the 2D target publisher of the piglet-tracking
 pipeline.  It reads synchronised frames from the stationary IDS RGB
 cameras through shared memory (``ids_shm``), detects the animal and its
 keypoints in each frame, and publishes **one** target point in the
@@ -37,8 +37,8 @@ not command the robot by itself.
 The same message also carries the ``nose`` keypoint of the selected
 camera (``nose``, ``nose_valid``), if it is above ``--conf-thr``; it is
 projected onto the same plane like the target point: the orientation
-target -> nose of the marten for
-``ruckig/follow_target_orientation.py``.
+target -> nose of the piglet for
+``ruckig/follow_target_head_orientation.py``.
 
 Unlike ``ids_3d_target_pub.py`` this publisher measures no depth.  The
 height of the target is assumed to be ``--plane-height`` above the
@@ -142,7 +142,7 @@ Command-line options
   above the ArUco marker surface in metres.  Default from
   ``config.yaml``: table height + target height - marker height
   (``table.height`` + ``detection.target_height`` -
-  ``cameras.ceiling_2d.marker_height``; 0.680 + 0.18 - 0.955 =
+  ``cameras.ceiling_2d.marker_height``; 0.640 + 0.22 - 0.955 =
   -0.095).  The marker frame of the calibration does not move with
   the table.
 * ``--debug`` prints per-camera detections, keypoint confidences and the
@@ -160,9 +160,23 @@ Command-line options
   cam 1, ...): 0, 90, -90 or 180 deg, positive = counter-clockwise
   (default: ``cameras.ceiling_2d.gui_rotate_deg`` in ``config.yaml``).  Only the display: inference, projection and
   transformation use the original images.
+* ``--record-raw [DIR]`` saves every frame of every camera clean,
+  exactly as the models get it (JPEG), with the predictions, one folder
+  per camera: ``DIR/raw_2d_cam<idx>_<date>_<time>/`` with ``images/``,
+  ``predictions.jsonl`` (all detections, keypoints of the best one,
+  whether this camera's point was published or why not: no detection,
+  keypoint below ``--conf-thr``, another camera more centred) and
+  ``predictions_coco.json`` (COCO keypoints, pre-labels to correct);
+  as ``ids_3d_target_pub.py --record-raw`` (default DIR: ``paths.logs``
+  of ``config.yaml``).
 
 Operational notes
 -----------------
+* The script starts but no frame comes (black ``--gui`` window, empty
+  ``--record-raw`` folders): the ``ids_shm`` version of NeuroStun
+  (``pyproject.toml``) differs from the one the producer services run
+  (``/opt/ids_shm/venv``); set the same wheel in ``pyproject.toml``,
+  then ``uv lock && uv sync`` (``ids_publishers/README.md``, Setup).
 * ``ModuleNotFoundError`` for ``onnxruntime`` / ``cv2`` / ``ids_shm``:
   the script was not started with
   ``uv run --project ~/NeuroStun``.
@@ -206,6 +220,7 @@ from lib.cv_utils import pixel_to_plane, center_score
 from lib.onnx_rtmdet_model import OnnxRTMDet
 from lib.onnx_rtmpose_model import OnnxRTMPose
 from lib.gui_recorder import GuiRecorder
+from lib.raw_recorder import RawRecorder
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # repo root
 from cell_config import CONFIG, path as config_path  # noqa: E402  (config.yaml)
@@ -217,8 +232,9 @@ INTRINSICS_PATH = os.path.join(CALIB_DIR, "cam_intrinsics.yaml")
 ARUCO_BASE_PATH = os.path.join(CALIB_DIR, "marker_poses.yaml")
 ROBO_BASE_TRANSFORMATION_PATH = os.path.join(CALIB_DIR, "robo_base_transformations.yaml")
 DETECTION = CONFIG["detection"]                                   # config.yaml: detection
-DEFAULT_DET_MODEL = config_path(DETECTION["detector"])
-DEFAULT_POSE_MODEL = config_path(DETECTION["keypoints"])
+DEFAULT_DET_MODEL = config_path(DETECTION["detector_2d"])          # one model pair per camera type
+DEFAULT_POSE_MODEL = config_path(DETECTION["keypoints_2d"])
+TARGET_CLASS = DETECTION["target_class"]   # only boxes of this detector class are followed (3D also: hand, gripper)
 DEFAULT_DEVICE = DETECTION["device"]
 DEFAULT_DET_THR, DEFAULT_CONF_THR = DETECTION["min_scores_2d"]
 DEFAULT_KEYPOINT = DETECTION["target_keypoint"]
@@ -405,6 +421,16 @@ def argparser():
              f"of every frame into DIR (default: {DEBUG_DIR}); for\n"
              "debug/make_video.py --gui2d"
     )
+    optional.add_argument(
+        "--record-raw",
+        nargs="?",
+        const=DEBUG_DIR,
+        default=None,
+        metavar="DIR",
+        help="save every frame of every camera as the models get it (clean, JPEG)\n"
+             "with the predictions (JSONL + COCO keypoints) into\n"
+             f"DIR/raw_2d_cam<idx>_<date>_<time> (default DIR: {DEBUG_DIR})"
+    )
 
     args = parser.parse_args()
     if any(d not in GUI_ROTATIONS for d in args.gui_rotate):
@@ -436,31 +462,34 @@ class TargetPublisher(Node):
         msg.header.stamp = Time(seconds=frame_ts).to_msg()
         msg.header.frame_id = self.frame_id
         msg.inference_stamp = self.get_clock().now().to_msg()
-        msg.point.x = float(xyz[0])
-        msg.point.y = float(xyz[1])
-        msg.point.z = float(xyz[2])
+        msg.neck_valid = True
+        msg.neck.x, msg.neck.y, msg.neck.z = (float(v) for v in xyz[:3])
         if nose is not None:
             msg.nose_valid = True
             msg.nose.x, msg.nose.y, msg.nose.z = (float(v) for v in nose[:3])
         self.pub.publish(msg)
 
 
-def detect_keypoint(detector, pose, bgr, kpt_idx):
+def detect_keypoint(detector, pose, bgr, kpt_idx, target):
     """Run RTMDet + RTMPose on one frame.
-    Uses the highest scoring detection as crop for RTMPose.
+    Uses the highest scoring box of the detector class index `target`
+    (TARGET_CLASS) as crop for RTMPose; boxes of other classes are
+    never used.
 
     return
-        (keypoint (x, y, conf), detection row, all keypoints) or
-        (None, None, None) if nothing was detected
+        (keypoint (x, y, conf), detection row, all keypoints, target
+        boxes) or (None, None, None, target boxes) if no target box
 
     """
     detections = detector.predict(bgr)
+    if len(detections):
+        detections = detections[detections[:, 5] == target]
     if not len(detections):
-        return None, None, None
+        return None, None, None, detections
 
     best = detections[0]  # decode_rtmdet sorts by score, descending
     kpts = pose.predict(bgr, bbox=best[:4])
-    return kpts[kpt_idx], best, kpts
+    return kpts[kpt_idx], best, kpts, detections
 
 
 GUI_WINDOW = "ids_2d_target_pub"
@@ -576,7 +605,8 @@ def make_group_callback(
     serials,
     markers,
     wbases,
-    view=None
+    view=None,
+    raws=None
 ):
     """Create a subscriber callback that runs the models per frame
     group.
@@ -600,6 +630,9 @@ def make_group_callback(
     view
         with --gui: dict {"lock", "image"}; the callback puts the newest
         overlay image there, the main thread shows it
+    raws
+        with --record-raw: {cam_idx: RawRecorder}; every frame goes
+        there with its prediction
 
     return
         callback function taking (group)
@@ -617,12 +650,25 @@ def make_group_callback(
         center_scores, keypoints, timestamps, noses = {}, {}, {}, {}
         tiles, sizes = {}, {}
         result = {"selected": None, "text": ""}
+        raw = {}                                   # --record-raw: cam_idx -> (bgr, record, why)
 
         for i in indices:
             frame = group.frames[i]
             bgr = shmu.to_bgr(frame.image, frame.metadata)
 
-            kpt, det, kpts = detect_keypoint(detector, pose, bgr, args.keypoint)
+            kpt, det, kpts, dets = detect_keypoint(detector, pose, bgr, args.keypoint, args.target)
+            if raws is not None and i in raws:
+                why = "no detection"
+                if kpt is not None:
+                    c = float(kpt[2])
+                    if not np.isfinite([float(v) for v in kpt]).all() or c < args.conf_thr:
+                        why = f"keypoint conf {c:.2f} < {args.conf_thr}"
+                    else:
+                        why = None                 # a candidate: decided by publish_target()
+                raw[i] = (bgr, {
+                    "arrival_time": float(frame.arrival_time), "wall_time": time.time(),
+                    "detections": [[float(c) for c in d[:5]] for d in dets],
+                    "keypoints": None if kpts is None else [[float(c) for c in k] for k in kpts]}, why)
             if kpt is None:
                 if args.debug:
                     print(f"cam {i}: no detection")
@@ -660,6 +706,14 @@ def make_group_callback(
         try:
             publish_target(center_scores, keypoints, timestamps, noses, result)
         finally:
+            sel, done = result["selected"], result.get("xyz") is not None
+            for i, (bgr, record, why) in raw.items():
+                if why is None:
+                    why = ("" if i == sel and done else
+                           f"cam {sel} more centred" if sel is not None and i != sel else
+                           "not published (ray does not hit the plane)")
+                raws[i].write(bgr, dict(record, published=not why, why=why,
+                                        wbase_xyz=result["xyz"] if not why else None))
             if view is not None and tiles:
                 if args.show_xyz and result.get("xyz") is not None and result["selected"] in tiles:
                     sel = result["selected"]
@@ -734,9 +788,6 @@ def main(args):
         by the resolved keypoint index.
 
     """
-    rclpy.init()
-    ros_node = TargetPublisher(topic="target_point_2d", frame_id="wbase")
-
     detector = OnnxRTMDet(
         args.det_model,
         device=args.device,
@@ -749,14 +800,22 @@ def main(args):
         device=args.device,
         config_path=args.pose_config,
     )
+    if TARGET_CLASS not in detector.classes:
+        sys.exit(f"detector {args.det_model} has no class '{TARGET_CLASS}' (detection.target_class): {detector.classes}")
+    args.target = detector.classes.index(TARGET_CLASS)   # only these boxes are followed
     args.keypoint, kpt_name = resolve_keypoint(pose, args.keypoint)
     try:
         args.nose_idx = resolve_keypoint(pose, NOSE_KEYPOINT)[0]
     except ValueError:
         args.nose_idx = None                           # model without a nose: nose_valid always False
-    print(f"RTMDet input size  : {detector.input_size} classes: {detector.classes}")
+    print(f"RTMDet input size  : {detector.input_size} classes: {detector.classes} (followed: {TARGET_CLASS})")
     print(f"RTMPose input size : {pose.input_size}")
     print(f"target keypoint    : {args.keypoint} ({kpt_name})")
+
+    # the topic only after the models are loaded (as the 3D publisher): follow.sh starts the follower once both
+    # topics have their publisher
+    rclpy.init()
+    ros_node = TargetPublisher(topic="target_point_2d", frame_id="wbase")
 
     cams = load_device_register_csv(CAMERA_REGISTER, only_rgb=True)
     indices = [c.idx for c in cams]
@@ -775,6 +834,17 @@ def main(args):
     if args.gui:
         cv2.namedWindow(GUI_WINDOW, cv2.WINDOW_NORMAL)  # resizable
 
+    raws = None
+    if args.record_raw:
+        names = pose.settings.get("keypoint_names") or {}
+        if isinstance(names, list):
+            names = {str(i): nm for i, nm in enumerate(names)}
+        n_kpts = len(names) or int(pose.settings.get("num_keypoints", 0))
+        names = [names.get(str(i), f"kp{i}") for i in range(n_kpts)]
+        raws = {i: RawRecorder(args.record_raw, TARGET_CLASS, names, pose.settings.get("skeleton", []),
+                               args.conf_thr, name=f"2d_cam{i}", source="ids_2d_target_pub.py")
+                for i in indices}
+
     gcb = make_group_callback(
         args,
         detector,
@@ -784,7 +854,8 @@ def main(args):
         serials,
         markers,
         wbase_transformations,
-        view
+        view,
+        raws
     )
 
     multi = MultiSubscriber(device_indices=indices, group_callback=gcb)
@@ -812,6 +883,8 @@ def main(args):
         multi.stop()
         if view is not None and view["rec"] is not None:
             view["rec"].close()
+        for r in (raws or {}).values():
+            r.close()
         if args.gui:
             cv2.destroyAllWindows()
 

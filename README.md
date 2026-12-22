@@ -77,15 +77,15 @@ held in place.
 We are starting small. NeuroStun first solves the core problem: **detecting a moving target and following it in real
 time**. A robot arm with a 3D camera holds a constant distance of 300 mm above the neck of a moving animal. It is
 guided by 2D and 3D vision, a custom inverse kinematics solver and jerk-limited motion control. At present, the target
-is a stuffed marten mounted on a rod and moved by hand through the robot cell. The same pipeline will then be
-extended to a piglet, and later to a larger robot arm and a full-grown pig.
+is a piglet dummy moved by hand through the robot cell. The same pipeline will then be extended to a live piglet,
+and later to a larger robot arm and a full-grown pig.
 
 ## Roadmap
 
 | Stage | Target | Robot | Status |
 |:---:|---|---|---|
-| **1** | Stuffed marten on a rod, moved by hand | FANUC LR Mate 200iD, wall-mounted lab cell | 🟢 **in progress: this repository** |
-| **2** | Piglet | to be decided | ⚪ planned |
+| **1** | Piglet dummy, moved by hand | FANUC LR Mate 200iD, wall-mounted lab cell | 🟢 **in progress: this repository** |
+| **2** | Live piglet | to be decided | ⚪ planned |
 | **3** | Full-grown pig | larger industrial robot arm | ⚪ end goal |
 
 ## To-do
@@ -105,15 +105,24 @@ camera so that it stays 300 mm straight above the neck.
 | Use case | Script | Behaviour |
 |---|---|---|
 | **A: following** | `ruckig/follow_target.py` | keeps the camera 300 mm above the neck |
-| **B: following + orientation** | `ruckig/follow_target_orientation.py` | also turns the camera so the nose is always at the top of the image |
+| **B: following + orientation** | `ruckig/follow_target_head_orientation.py` | also turns the camera so the nose is always at the top of the image |
 | **B + Kalman** | `ruckig_kalman/follow_target_orientation.py` | B with a Kalman filter on the 3D points |
+| **C: head pose** | `ruckig/follow_target_head_pose.py` | B, and the camera also tilts with the head: straight down while the animal stands normally, towards the face when it lowers its head, over the back when it lifts it; the camera stays aimed at the neck from 300 mm |
+
+- **Hand in the image:** the 3D detector also finds hands. While a hand is in the flange camera's image, the robot
+  stops.
+- **Lasers on the flange** (B and C): a red laser is on while the robot follows. A green one replaces it once the
+  animal stands still and the camera axis is on its neck.
 
 ## Demo
 
-https://github.com/user-attachments/assets/8ea5c0eb-b009-439d-bd7f-66d923c1fb43
+https://github.com/user-attachments/assets/3a433405-0e60-469a-a297-6daaf9cd4b00
 
-This is a 75-second run in the lab cell (December 2026). The stuffed marten is moved by hand on a rod across the
-table, and the robot keeps the flange camera 300 mm above its neck. Both halves show the same moment:
+*[Open the video](docs/media/benchmarkingv1.mp4) (MP4, 62 s, real time).*
+
+This 62-second recording was taken in the lab cell in December 2026. A synthetic resin pig is moved by hand along a
+rod across the table, while the robot holds the flange camera and a prototype pair of pliers 300 mm above its neck.
+Both halves show the same moment:
 
 - **Top: replay of the recorded run.** [`debug/make_video.py`](debug/make_video.py) renders it from the rosbag.
   - Top view of the table: the camera's position (green) and the target points the follower received.
@@ -124,22 +133,27 @@ table, and the robot keeps the flange camera 300 mm above its neck. Both halves 
 - **Bottom: phone video of the cell from the side.** It was synchronised to the replay afterwards by matching the
   motion in both videos (accurate to about ±0.05 s, limited by the replay's 10 fps).
 
+The earlier run with the stuffed marten of the first tests (75 s) is still available:
+[open the video](https://github.com/user-attachments/assets/8ea5c0eb-b009-439d-bd7f-66d923c1fb43).
+
 ## How it works
 
 ```mermaid
 flowchart LR
     C2["2× 2D ceiling cameras<br/>IDS GV-51FxCP-C"] --> P2["2D publisher<br/>RTMDet + RTMPose"]
     C3["3D flange camera<br/>IDS Nion"] --> P3["3D publisher<br/>RTMDet + RTMPose"]
-    P2 -- "/target_point_2d" --> F["Follower<br/>Kalman · IK · Ruckig"]
+    P2 -- "/target_point_2d" --> F["Follower<br/>filter · IK · Ruckig"]
     P3 -- "/target_point_3d" --> F
     F --> D["ros2_control<br/>FANUC driver"] --> R["FANUC<br/>LR Mate 200iD"]
 ```
 
-1. **Detect.** Both publishers run an RTMDet-tiny head detector and an RTMPose-m keypoint model (4 keypoints:
-   right ear, left ear, nose, neck) with ONNX Runtime on CUDA. The ceiling cameras give the coarse position over
+1. **Detect.** Each publisher runs its own RTMDet-s head detector and RTMPose-l keypoint model (4 keypoints:
+   right ear, left ear, nose, neck) with ONNX Runtime on CUDA, one pair for the RGB ceiling cameras and one for the
+   IR image of the flange camera; the 3D detector also finds hands and the gripper, which are never followed. The ceiling cameras give the coarse position over
    the whole table; the flange camera gives the precise 3D neck position from its depth image.
 2. **Estimate.** The 3D points are transformed into the robot frame with the hand-eye calibration of the flange
-   camera. In the Kalman version a filter smooths position and velocity of the target.
+   camera. A One-Euro filter smooths them: strongly while the target stands still, hardly while it moves. The
+   Kalman version uses a Kalman filter on position and velocity instead.
 3. **Plan.** An analytic inverse kinematics for the wall-mounted robot computes the joint angles for a camera
    pose 300 mm above the neck. It never flips the wrist, keeps a margin to the joint limits and tilts the tool a
    little near the wrist singularity, so the robot never has to spin round.
@@ -180,7 +194,7 @@ flowchart LR
 |---|---|
 | Camera distance above the neck | 300 mm |
 | Lag behind the target | ~0.1 s |
-| Hand-eye calibration of the 3D camera | reprojection error ~2 px, marker position ~2 mm |
+| Hand-eye calibration of the 3D camera | reprojection error ~1.6 px, marker position ~1.3 mm (mean) |
 | Tests | 16 unit tests: inverse kinematics, Kalman filter, follower math (no robot needed) |
 
 ## Tech stack
@@ -194,7 +208,7 @@ flowchart LR
 | **Robotics** | ROS 2 Jazzy, MoveIt 2 (2.12), ros2_control (4.48), FANUC ROS 2 driver (v2.4.0) |
 | **Language** | Python 3.12 (the system Python of ROS 2 Jazzy; `rclpy` is built for it) |
 | **Environment** | [uv](https://docs.astral.sh/uv/): one `.venv` for the whole repository (`pyproject.toml`, `uv.lock`) |
-| **Vision models** | RTMDet-tiny (head detection) and RTMPose-m (keypoints), OpenMMLab architectures, trained in-house, exported to ONNX (256 × 256 input) |
+| **Vision models** | RTMDet-s (head detection; the 3D one also finds hands and the gripper) and RTMPose-l (keypoints), one pair for the RGB ceiling cameras and one for the flange camera's IR image, OpenMMLab architectures, trained in-house, exported to ONNX |
 | **Inference** | ONNX Runtime GPU 1.31.1 with CUDA 13 and cuDNN 9, OpenCV 5.0, NumPy 2.5 |
 | **Camera SDKs** | `ids_shm` (shared-memory frames of all cameras), IDS peak (camera access inside `ids_shm`) |
 | **Motion** | Ruckig 0.19.4 (jerk-limited trajectories), own analytic inverse kinematics |
@@ -205,7 +219,7 @@ flowchart LR
 | Folder | Content |
 |---|---|
 | [`ids_publishers/`](ids_publishers/) | 2D and 3D target publishers (inference, models) |
-| [`ruckig/`](ruckig/) | the followers: `follow_target.py`, `follow_target_orientation.py` |
+| [`ruckig/`](ruckig/) | the followers: `follow_target.py`, `follow_target_head_orientation.py`, `follow_target_head_pose.py` |
 | [`ruckig_kalman/`](ruckig_kalman/) | orientation follower with a Kalman filter (`kalman.py`) |
 | [`kinematics/`](kinematics/) | analytic inverse kinematics `inverse_kinematics_wall.py` |
 | [`env_packages/`](env_packages/) | ROS 2 packages: cell model (URDF), MoveIt config, `custom_msgs` |
@@ -442,7 +456,7 @@ to the installed versions and any individual vendor agreements govern.
 
 `ids_shm` is a shared-memory camera access package developed by
 Tönnies AI Solutions GmbH. It is currently installed from a local wheel
-(`ids_shm` version `1.0.11`) and is not included in this repository.
+(`ids_shm` version `1.0.12`) and is not included in this repository.
 It will be published as a separate open-source package, under its own
 license.
 

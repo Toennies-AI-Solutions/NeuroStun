@@ -2,11 +2,11 @@
 (../ruckig_kalman/kalman.py) and check how well it predicts, offline (no robot).
 
 For every 3D point the filter is updated (capture time = header.stamp)
-and asked where the marten will be `h` s later; that is compared with
+and asked where the piglet will be `h` s later; that is compared with
 where the 3D camera actually saw it then (measured points, linearly
 interpolated), and with simply holding the last point (what the
 follower does today). Errors in x-y (mm), for all points and for the
-moving ones only (marten moved more than MOVING_MM within h).
+moving ones only (piglet moved more than MOVING_MM within h).
 
 The measured points are noisy themselves, so even a perfect prediction
 has an error of about the measurement noise.
@@ -90,7 +90,7 @@ def read_points(bag):
             m = deserialize_message(data, get_message(types[topic]))
             st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
             raw.append((st, m.header.frame_id or "wbase",
-                        (m.point.x, m.point.y, m.point.z), t_ns * 1e-9 - st))
+                        (m.neck.x, m.neck.y, m.neck.z), t_ns * 1e-9 - st))
         elif topic == "/tf_static":
             m = deserialize_message(data, get_message(types[topic]))
             for ts in m.transforms:

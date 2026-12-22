@@ -124,6 +124,31 @@
   <disable_collisions link1="rgb_camera_2" link2="J1_link" reason="Never"/>
   <disable_collisions link1="rgb_camera_1" link2="rgb_camera_2" reason="Never"/>
 
+  <!-- bars of the RGB cameras (camera_bar_1, camera_bar_2; box_macro.xacro): static, about 1.86 m above the
+       floor, each camera hangs beside its bar; never against the fixed parts, the cameras, the foot and J1.
+       Actively checked: J2..J6_link, the flange camera, gripper and laser. -->
+  <disable_collisions link1="camera_bar_1" link2="portal_frame" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="table" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="upper_ceiling" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="base_link" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="J1_link" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="rgb_camera_1" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="rgb_camera_2" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="portal_frame" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="wall_bracket" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="table" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="table_margin" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="lower_ceiling" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="upper_ceiling" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="base_link" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="J1_link" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="rgb_camera_1" reason="Never"/>
+  <disable_collisions link1="camera_bar_2" link2="rgb_camera_2" reason="Never"/>
+  <disable_collisions link1="camera_bar_1" link2="camera_bar_2" reason="Never"/>
+
   <!-- 3D camera on the flange: rigid on the flange, so always the same relative to J6_link -->
   <disable_collisions link1="camera" link2="camera_holder" reason="Adjacent"/>
   <disable_collisions link1="J6_link" link2="camera_holder" reason="Adjacent"/>
@@ -133,9 +158,14 @@
   <disable_collisions link1="J5_link" link2="camera_holder" reason="Never"/>
   <!-- actively checked: camera against J1..J5_link, camera_holder against J1..J4_link -->
 
-  <!-- line laser with holder below the camera: rigid on the camera, the block lies against it -->
+  <!-- laser in its block on the camera underside: rigid on the camera, the block lies against it -->
   <disable_collisions link1="camera" link2="laser" reason="Adjacent"/>
   <disable_collisions link1="camera_holder" link2="laser" reason="Never"/>
   <disable_collisions link1="J6_link" link2="laser" reason="Never"/>
-  <!-- actively checked: laser against J1..J5_link and all fixed parts (table, frame, ceiling, ...) -->
+  <!-- gripper on the camera side opposite the laser: rigid on the camera, the adapter lies against it -->
+  <disable_collisions link1="camera" link2="gripper" reason="Adjacent"/>
+  <disable_collisions link1="camera_holder" link2="gripper" reason="Never"/>
+  <disable_collisions link1="J6_link" link2="gripper" reason="Never"/>
+  <disable_collisions link1="gripper" link2="laser" reason="Never"/>
+  <!-- actively checked: laser and gripper against J1..J5_link and all fixed parts (table, frame, ceiling, ...) -->
 </robot>

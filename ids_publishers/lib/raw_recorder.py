@@ -1,13 +1,13 @@
-"""Record the clean frames of the 3D camera (exactly the image the
-models get) together with the model predictions
-(``ids_3d_target_pub.py --record-raw``).
+"""Record the clean frames of a camera (exactly the image the models
+get) together with the model predictions (``--record-raw`` of
+``ids_3d_target_pub.py`` and ``ids_2d_target_pub.py``).
 
-    <directory>/raw_3d_<date>_<time>/
+    <directory>/raw_<name>_<date>_<time>/     name: 3d, 2d_cam0, ...
         images/000000.jpg, ...   model input: BGR with the colour map
                                  the models were trained on, JPEG
                                  quality JPEG_QUALITY, no drawing
         predictions.jsonl        one line per saved frame: file, times,
-                                 exposure, all detections, the keypoints
+                                 all detections, the keypoints
                                  of the best one (u, v, score), what was
                                  published (or why not)
         predictions_coco.json    the same as COCO keypoints, written at
@@ -34,9 +34,9 @@ class RawRecorder:
     """Writer for clean frames + predictions (see the module doc)."""
 
     def __init__(self, directory, category, keypoint_names, skeleton,
-                 conf_thr):
-        """Create ``<directory>/raw_3d_<date>_<time>/`` and start the
-        writer thread.
+                 conf_thr, name="3d", source="ids_3d_target_pub.py"):
+        """Create ``<directory>/raw_<name>_<date>_<time>/`` and start
+        the writer thread.
 
         directory
             parent folder of the recording
@@ -49,11 +49,16 @@ class RawRecorder:
         conf_thr
             keypoint score from which a keypoint counts as visible in
             the COCO file (v = 2); below: v = 0
+        name
+            part of the folder name: "3d", "2d_cam0", ...
+        source
+            script name for the description in the COCO file
 
         """
         directory = os.path.expanduser(directory)
         self.root = os.path.join(
-            directory, time.strftime("raw_3d_%Y%m%d_%H%M%S"))
+            directory, time.strftime(f"raw_{name}_%Y%m%d_%H%M%S"))
+        self.source = source
         os.makedirs(os.path.join(self.root, "images"), exist_ok=True)
         self.category = category
         self.names = list(keypoint_names)
@@ -76,7 +81,7 @@ class RawRecorder:
         bgr
             model input image (uint8 BGR); it is copied
         record
-            dict with the prediction (see ids_3d_target_pub.py); the
+            dict with the prediction (see the publisher); the
             file name and frame number are added here
 
         """
@@ -143,7 +148,7 @@ class RawRecorder:
                     "supercategory": self.category,
                     "keypoints": self.names,
                     "skeleton": [[a + 1, b + 1] for a, b in self.skeleton]}
-        return {"info": {"description": "ids_3d_target_pub.py --record-raw "
+        return {"info": {"description": f"{self.source} --record-raw "
                                         "predictions (to be corrected)"},
                 "images": images, "annotations": anns,
                 "categories": [category]}

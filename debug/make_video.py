@@ -80,7 +80,7 @@ while r.has_next():
     if topic in ("/target_point_2d", "/target_point_3d"):
         m = deserialize_message(data, get_message(types[topic]))
         pts["2d" if topic.endswith("2d") else "3d"].append((t, m.header.frame_id or "wbase",
-                                                            (m.point.x, m.point.y, m.point.z)))
+                                                            (m.neck.x, m.neck.y, m.neck.z)))
     elif topic == "/joint_states":
         m = deserialize_message(data, get_message(types[topic]))
         d = dict(zip(m.name, m.position))

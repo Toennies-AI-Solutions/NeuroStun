@@ -23,7 +23,7 @@ cd ~/NeuroStun && uv sync
 RTMDet + RTMPose on every RGB camera, the camera with the most centred neck keypoint is used, the pixel is
 projected onto the plane `--plane-height` above the ArUco marker and transformed to `wbase`. The default comes
 from `config.yaml`: table height + target height - marker height (`table.height` + `detection.target_height` -
-`cameras.ceiling_2d.marker_height`, 0.680 + 0.18 - 0.955 = -0.095 m), i.e. the plane lies at the marten neck. The
+`cameras.ceiling_2d.marker_height`, 0.640 + 0.22 - 0.955 = -0.095 m), i.e. the plane lies at the neck of the pig. The
 marker frame of the calibration does not move with the table.
 The calibration (intrinsics, marker poses, marker -> `wbase`) is read from `ceiling_2d/` of the calibration folder
 (`paths.calibration`, default `../camera_calibration/`).
@@ -40,12 +40,17 @@ bottom); `q` or `Esc` in the window stops the script. `--gui-rotate -90 90` turn
 `--record-gui`) of cam 0 by -90 deg and of cam 1 by 90 deg (positive = counter-clockwise; default
 `cameras.ceiling_2d.gui_rotate_deg` of `config.yaml`); only the
 display, inference and transformation use the original images.
+`--record-raw [DIR]` saves every frame of every camera clean, exactly as the models get it, with the predictions, as
+the 3D publisher does: one folder per camera, `DIR/raw_2d_cam<idx>_<date>_<time>/` with `images/`,
+`predictions.jsonl` (all detections, keypoints of the best one, whether this camera's point was published or why
+not: no detection, keypoint below `--conf-thr`, another camera more centred) and `predictions_coco.json` (pre-labels);
+default DIR `~/NeuroStun/debug/logs`.
 
 Details, dependencies and troubleshooting: docstring at the top of `ids_2d_target_pub.py`.
 
 ## ids_3d_target_pub.py
 
-`ids_3d_target_pub.py` publishes the marten's neck point from the **3D camera on the flange** (IDS Nion,
+`ids_3d_target_pub.py` publishes the piglet's neck point from the **3D camera on the flange** (IDS Nion,
 serial number in `config.yaml`, `cameras.flange_3d.serial`) to `/target_point_3d`. It replaces the fixed `--plane-height` of the RGB pipeline with the measured depth.
 
 Per frame:
@@ -57,7 +62,7 @@ Per frame:
    outside 50–750 mm are left out, fewer than 5 valid (`--min-pixels`) -> frame skipped
 4. (u, v) + depth -> 3D point in `camera_optical` (pinhole, camera matrix of the factory calibration)
 5. -> `wbase` with TF (`wbase <- camera_optical` at the frame time = robot pose + hand-eye calibration) and published
-   as `custom_msgs/TargetPoints` (`point` = neck, plus `nose` / `nose_valid` of the same detection; m, frame `wbase`)
+   as `custom_msgs/TargetPoints` (`neck` / `neck_valid`, plus `nose` / `nose_valid` of the same detection; the 3D publisher also `left_ear` / `right_ear` with `*_valid` and `hand_detected` / `gripper_detected`; m, frame `wbase`)
    -> `ruckig/follow_target.py`
 
 ## Models: your own, your responsibility
@@ -88,7 +93,12 @@ On the PC with the cameras and the models (it runs both publishers):
 
 - the `ids_shm` producer service of the 3D camera running (`systemctl status ids_shm_cam<idx>`, idx = its line in
   `/etc/ids-shm/cameras.csv`); it sets user set, exposure and confidence threshold
-- `uv sync` in `~/NeuroStun` done once (Python 3.12 system interpreter, `/opt/ids_shm/ids_shm-1.0.11-py3-none-any.whl` present)
+- `uv sync` in `~/NeuroStun` done once (Python 3.12 system interpreter, `/opt/ids_shm/ids_shm-1.0.12-py3-none-any.whl` present)
+- **the same `ids_shm` version in NeuroStun as in the producer services**: the services run the one in
+  `/opt/ids_shm/venv` (`ls /opt/ids_shm/venv/lib/python3.12/site-packages/ | grep ids_shm`), NeuroStun the one in
+  `pyproject.toml`. With different versions the publishers start but receive no frame: black window, empty
+  `raw_*` folders, nothing published (17.12.2026: the services on 1.0.12, NeuroStun on 1.0.11). After an update of
+  the services: set the same wheel in `pyproject.toml`, then `uv lock && uv sync`
 - ROS 2 Jazzy + the workspace with `custom_msgs` sourced
 - copy this folder (and `camera_calibration/`) there, e.g. the whole `NeuroStun` repo to `~/NeuroStun`
 
@@ -130,7 +140,7 @@ uv run --project ~/NeuroStun \
 Without the robot / TF: add `--frame camera_optical`, the point is then published in the camera frame (z = distance
 along the optical axis).
 
-`--gui` window: the intensity image with the detection box (score), all keypoints with name and score (filled =
+`--gui` window: the intensity image with the head box (green, `piglet_head` + score), the hand and gripper boxes (thin, hand cyan, gripper light grey, with score: detected but never followed), all keypoints with name and score (filled =
 above `--conf-thr`, hollow = below), the target keypoint (red cross + ring) and the published point or why the frame
 was skipped. `q` closes it and stops the script. Needs a display (not over plain SSH).
 
@@ -140,7 +150,7 @@ Terminal 3 – check:
 ros2 topic echo /target_point_3d --field point
 ```
 
-Marten neck 18 cm above the table: `x ≈ 0.828` (wbase x points down, table at x 1.008).
+Piglet neck 22 cm above the table: `x ≈ 0.828` (wbase x points down, table at x 1.048).
 
 Then e.g. `uv run --project ~/NeuroStun python ~/NeuroStun/ruckig/follow_target.py` in another terminal (see `ruckig/README.md`).
 
@@ -152,7 +162,7 @@ This script publishes on `/target_point_3d`, the RGB pipeline (`ids_2d_target_pu
 
 | What you want | this script | `follow_target.py` |
 |---|---|---|
-| robot follows the **3D** camera (2D when the marten leaves its image) | default (`/target_point_3d`) | default |
+| robot follows the **3D** camera (2D when the piglet leaves its image) | default (`/target_point_3d`) | default |
 | robot follows only the **RGB** cameras, 3D only watched | `--topic` with another topic, e.g. `/target_point_3d_watch` | default |
 | only watch, robot does not move | any | not started |
 
@@ -165,7 +175,7 @@ uv run --project ~/NeuroStun \
 
 `follow_target.py` only moves when it gets points; if it is not started, nothing moves.
 
-## Follow the marten with the 3D camera (real robot)
+## Follow the piglet with the 3D camera (real robot)
 
 Only on the real robot: in the simulation the camera image is real but the robot is not, TF would put the camera
 where it physically is not. First run this script alone with the robot in `motion_control:=0` and check the points
@@ -183,8 +193,8 @@ uv run --project ~/NeuroStun \
 uv run --project ~/NeuroStun python ~/NeuroStun/ruckig/follow_target.py --real --speed 0.1
 ```
 
-The marten must be in the image at the start: the robot only moves when a point arrives, and stops at the last point
-when the marten leaves the image. Ctrl+C in terminal 3 brakes the robot. Camera PC and robot PC different: same
+The piglet must be in the image at the start: the robot only moves when a point arrives, and stops at the last point
+when the piglet leaves the image. Ctrl+C in terminal 3 brakes the robot. Camera PC and robot PC different: same
 `ROS_DOMAIN_ID` on both.
 
 ## Options
@@ -197,21 +207,20 @@ when the marten leaves the image. Ctrl+C in terminal 3 brakes the robot. Camera 
 | `--depth-offset` | from `../camera_calibration/flange_3d/depth_offset.yaml` | mm, added to every depth value (see below) |
 | `--frame` | wbase | `wbase` (TF) or `camera_optical` (raw camera point, no TF) |
 | `-k`, `--keypoint` | neck | keypoint name or index |
-| `--det-thr` | 0.4 (`detection.min_scores_3d`) | min detector score (model recommends 0.3; raised because the table was detected as the marten) |
-| `--conf-thr` | 0.4 (`detection.min_scores_3d`) | min keypoint score (raised from 0.3, same reason) |
+| `--det-thr` | 0.5 (`detection.min_scores_3d`) | min detector score (piglet models: the head scores ~0.94; 0.4, then 0.7 and 0.6 before) |
+| `--conf-thr` | 0.5 (`detection.min_scores_3d`) | min keypoint score of the neck (and of the nose for `TargetPoints.nose`); piglet models: neck median 0.85 (0.4, then 0.7 and 0.6 before; 0.7 lost the neck too often near the image edge while following fast) |
 | `-d`, `--device` | cuda | `auto`, `cuda`, `tensorrt`, `cpu` |
 | `--serial` | `cameras.flange_3d.serial` in `config.yaml` | camera, looked up in the `ids_shm` camera register |
 | `--gui` | off | window: intensity image + inference (box, all keypoints, depth circle), fps, published point |
 | `--debug` | off | detection, keypoint score, inference time per frame |
-| `--record-raw [DIR]` | off | save every frame clean, exactly as the models get it (JPEG), with the predictions (`predictions.jsonl`: all detections, keypoints of the best one, what was published; `predictions_coco.json`: COCO keypoints, category `marten_head`, keypoints right_ear, left_ear, nose, neck) into `DIR/raw_3d_<date>_<time>/` (default DIR `~/NeuroStun/debug/logs`). ~100 KB per frame (30 fps), ~1.8 GB per 10 min. Unlike `--record-gui`, the images are clean (no boxes or texts drawn in) |
+| `--record-raw [DIR]` | off | save every frame clean, exactly as the models get it (JPEG), with the predictions (`predictions.jsonl`: all detections, keypoints of the best one, what was published; `predictions_coco.json`: COCO keypoints, category `piglet_head`, keypoints right_ear, left_ear, nose, neck) into `DIR/raw_3d_<date>_<time>/` (default DIR `~/NeuroStun/debug/logs`). ~100 KB per frame (30 fps), ~1.8 GB per 10 min. Unlike `--record-gui`, the images are clean (no boxes or texts drawn in) |
 
 ## To check on the real camera
 
-- **Depth frame offset:** IDS Cockpit shows a translation of 13.255 mm (z) between the intensity image and the 3D
-  data. If the depth values are measured from the 3D frame, they are 13 mm off from the optical centre used in the
-  hand-eye calibration. Test: flat board at a known distance, compare the published distance; correct with
-  `--depth-offset`.
-- **Depth = Z or range:** the script takes the depth value as Z (along the optical axis). If the camera gives the
-  distance along the ray, points far from the image centre come out a little too far away.
+- **Depth = range, not Z (checked 22.12.2026):** the camera gives the distance along each pixel's ray (component
+  "Range", `Scan3dOutputMode` UncalibratedC, the only mode it offers); `ShmCamera` converts it to Z. Taken as Z
+  before, the neck read up to ~70 mm too low at the image edge (piglet and ArUco marker measurements). With the
+  conversion the depth offset is 0 (`depth_offset.yaml`); a residual of about ±5 mm between the left and right of
+  the image remains (ArUco marker), still to check.
 - **Models on the IR intensity image:** they were trained on RGB images; check with `--gui --debug` that the box
   and the neck are found.

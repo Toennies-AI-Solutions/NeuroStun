@@ -29,7 +29,7 @@ robot:                               # FANUC LR Mate 200iD (the IK is made
                                      # of joint_limits.yaml)
 
 table:
-  height: 0.680                      # m, table surface above the floor;
+  height: 0.640                      # m, table surface above the floor;
                                      # the table centre is at world x 0, y 0
   size: [2.3, 2.0]                   # m, along x and y
   safety_margin: 0.02                # m, collision layer on the table: the
@@ -40,7 +40,7 @@ cameras:                             # all cameras are read through ids_shm
                                      # serial); its producer services set
                                      # user set, exposure etc.
   flange_3d:                         # IDS Nion 3D camera on the flange
-    serial: "3800000001"             # serial number (example: put yours)
+    serial: "3800002586"             # serial number
     depth_range_mm: [50, 750]        # depth values outside are ignored
   ceiling_2d:                        # IDS 2D cameras on the ceiling
     marker_height: 0.955             # m, floor ArUco marker of the 2D
@@ -53,20 +53,28 @@ cameras:                             # all cameras are read through ids_shm
 
 detection:
   device: cuda                       # cuda, tensorrt, cpu or auto
-  detector: ids_publishers/models/rtmdet_tiny_marten.onnx
-  keypoints: ids_publishers/models/rtmpose_m_marten.onnx
+  # one model pair per camera type (2D: RGB ceiling cameras, 3D: IR intensity of the flange camera)
+  detector_2d: ids_publishers/models/rtmdet_s_piglet_2d.onnx
+  keypoints_2d: ids_publishers/models/rtmpose_l_piglet_2d.onnx
+  detector_3d: ids_publishers/models/rtmdet_s_piglet_3d.onnx    # classes piglet_head, hand, gripper
+  keypoints_3d: ids_publishers/models/rtmpose_l_piglet_3d.onnx
+  target_class: piglet_head          # only boxes of this detector class are
+                                     # followed (3D also finds hand, gripper)
   target_keypoint: neck              # the keypoint the robot follows
   nose_keypoint: nose                # orientation: target -> nose
-  target_height: 0.18                # m, target keypoint above the table;
+  target_height: 0.22                # m, target keypoint above the table;
                                      # the 2D cameras have no depth and
                                      # project onto this height
   min_scores_2d: [0.6, 0.5]          # detector, keypoint (--det-thr,
-  min_scores_3d: [0.4, 0.4]          # --conf-thr) of each publisher
+  min_scores_3d: [0.5, 0.5]          # --conf-thr) of each publisher
 
 follow:
   distance_mm: 300                   # camera above the target (--distance)
   deadband_mm: [3.0, 4.0]            # x-y, z: smaller target movements do
-                                     # not move the robot (--deadband)
+                                     # not move the robot (--deadband);
+                                     # not below ~2.5: a small camera move
+                                     # shifts the measured neck ~2 mm the
+                                     # other way (robot and 3D camera rock)
 
 # Simulation by default. Set real: true only after your cell model and
 # calibration match your cell (docs/GETTING_STARTED.md). The robot moves on
@@ -75,7 +83,7 @@ run:                                 # follow.sh start
   real: false                        # true: real robot; false: simulation
                                      # (MoveIt with use_mock:=true)
   speed: 0.5                         # fraction of the joint limits (--speed)
-  follower: servo                    # servo: ruckig/follow_target_orientation.py
+  follower: servo                    # servo: ruckig/follow_target_head_orientation.py
                                      # kalman: ruckig_kalman/follow_target_orientation.py
   follower_args: --target-velocity --debug
   publisher_2d_args: --debug --gui --record-gui

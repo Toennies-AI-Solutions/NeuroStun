@@ -1,6 +1,6 @@
 """Kalman filter (constant velocity) for the 3D target points.
 
-State: position and velocity of the marten in the table frame,
+State: position and velocity of the piglet in the table frame,
 [x, y, z, vx, vy, vz] (mm, mm/s), with its covariance P. Only the
 position is measured (the 3D points); the velocity follows from how the
 positions change over time.
@@ -8,7 +8,7 @@ positions change over time.
 Per 3D point (update()):
   1. predict to the capture time of the point:
          position += velocity * dt,  P += growth Q(dt)
-     Q: white-noise acceleration, sigma_acc (how suddenly the marten
+     Q: white-noise acceleration, sigma_acc (how suddenly the piglet
      can change its speed)
   2. correct with the measured position:
          error = measured - predicted,  K = gain from P and R
@@ -19,7 +19,7 @@ Per 3D point (update()):
   rejected points in a row, or a gap > max_gap, the filter starts fresh
   at the new point.
 
-predict_at(t): where the marten is at time t (position + velocity *
+predict_at(t): where the piglet is at time t (position + velocity *
 (t - time of the last update)); does not change the state.
 
 numpy only, no ROS:
@@ -33,7 +33,7 @@ numpy only, no ROS:
 import numpy as np
 
 SIGMA_MEAS = (3.0, 5.0)   # mm, measurement noise (x-y, z) of the 3D points
-SIGMA_ACC = 2000.0        # mm/s^2, process noise: acceleration of the marten
+SIGMA_ACC = 2000.0        # mm/s^2, process noise: acceleration of the piglet
 SIGMA_V0 = 500.0          # mm/s, velocity uncertainty at a (re)start
 GATE = 13.8               # Mahalanobis distance^2, x-y (2 dof: ~0.1 % out)
 MAX_REJECT = 3            # rejected points in a row -> start fresh at the next
@@ -128,7 +128,7 @@ class KalmanCV:
         x, P = self.predicted(t - self.t)
         err = p - self.H @ x
         S = self.H @ P @ self.H.T + self.R
-        # gate on x-y only: a fast real height change (marten lowered
+        # gate on x-y only: a fast real height change (piglet lowered
         # ~200 -> 45 mm) is no false detection; with x, y and z
         # together it would be rejected and the filter restarted
         e2 = err[:2] @ np.linalg.solve(S[:2, :2], err[:2])
@@ -136,7 +136,7 @@ class KalmanCV:
             self.rejected += 1
             self.n_reject += 1
             if self.rejected >= MAX_REJECT:
-                self.reset(p, t)           # the marten really is there
+                self.reset(p, t)           # the piglet really is there
                 return "reset"
             return "reject"
         K = P @ self.H.T @ np.linalg.inv(S)

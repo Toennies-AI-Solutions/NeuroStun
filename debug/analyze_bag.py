@@ -43,7 +43,7 @@ while reader.has_next():
         m = deserialize_message(data, get_message(types[topic]))
         st = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         pts["2d" if topic.endswith("2d") else "3d"].append((t, m.header.frame_id or "wbase",
-                                                            (m.point.x, m.point.y, m.point.z), t - st))
+                                                            (m.neck.x, m.neck.y, m.neck.z), t - st))
     elif topic == "/joint_states":
         m = deserialize_message(data, get_message(types[topic]))
         d = dict(zip(m.name, m.position)); dv = dict(zip(m.name, m.velocity)) if len(m.velocity) == len(m.name) else None

@@ -7,8 +7,9 @@
 # window: the 6th is the one you started from, e.g. for stop); started from
 # elsewhere (e.g. VS Code), in one new window.
 # The same commands as in docs/RUNNING.md, "Run on the real robot". Tabs 2-5 wait
-# until MoveIt is ready, the follower tab also PUBLISHER_WAIT s for the
-# publishers (and, with run.ask_before_follower, for Enter). A tab stays open if
+# until MoveIt is ready, the follower tab also until both publishers have loaded
+# their models (their topics have a publisher; at most PUBLISHER_WAIT s) and,
+# with run.ask_before_follower, for Enter. A tab stays open if
 # its program ends by itself (crash: the error can be read), it closes after
 # stop. Switch tabs: Ctrl+PageUp / Ctrl+PageDown.
 #
@@ -22,7 +23,7 @@
 
 # ---------------------------------------------------------------- settings
 MOVEIT_TIMEOUT=120     # s to wait for MoveIt (/check_state_validity) to be ready
-PUBLISHER_WAIT=15      # s between the publishers and the follower (models load)
+PUBLISHER_WAIT=15      # s at most to wait for the publishers (models load), then the follower starts anyway
 # ---------------------------------------------------------------- end of settings
 
 # ---------------------------------------------------------------- stop
@@ -122,7 +123,7 @@ TABS=$(mktemp -d /tmp/neurostun_start_XXXXXX)   # the scripts the tabs run
 case "$FOLLOWER" in
     kalman) FOLLOWER_PY="$REPO/ruckig_kalman/follow_target_orientation.py"
             LOG_NAME="orient_kalman_servo_$STAMP_TIME.log" ;;
-    servo)  FOLLOWER_PY="$REPO/ruckig/follow_target_orientation.py"
+    servo)  FOLLOWER_PY="$REPO/ruckig/follow_target_head_orientation.py"
             LOG_NAME="orient_servo_$STAMP_TIME.log" ;;
     *)      echo "run.follower in config.yaml must be kalman or servo, not '$FOLLOWER'"; exit 1 ;;
 esac
@@ -168,8 +169,18 @@ EOF
 
 mkdir -p "$LOGS"
 FOLLOW_CMD="uv run --project $REPO python -u $FOLLOWER_PY $REAL_ARG --speed $SPEED $FOLLOWER_ARGS 2>&1 | tee $LOGS/$LOG_NAME"
+# the publishers create their topics once their models are loaded: wait until both have a publisher (at most
+# PUBLISHER_WAIT s; a publisher not started or crashed: the follower starts anyway, it waits for points itself)
 FOLLOW_WAIT="$WAIT_MOVEIT
-echo 'waiting $PUBLISHER_WAIT s for the publishers ...'; sleep $PUBLISHER_WAIT"
+echo -n 'waiting for the publishers (at most $PUBLISHER_WAIT s) '
+end=\$((SECONDS + $PUBLISHER_WAIT))
+until ros2 topic info /target_point_2d 2>/dev/null | grep -q 'Publisher count: [1-9]' \\
+        && ros2 topic info /target_point_3d 2>/dev/null | grep -q 'Publisher count: [1-9]' && echo -n ' ready'; do
+    [ -e $TABS/stopping ] && exit 0
+    if [ \$SECONDS -ge \$end ]; then echo -n ' not both ready, starting anyway'; break; fi
+    echo -n .; sleep 0.5
+done
+echo"
 if [ "$ASK_BEFORE_FOLLOWER" = true ]; then
     FOLLOW_WAIT="$FOLLOW_WAIT
 read -p 'Press Enter to start the follower (THE ROBOT MOVES), Ctrl+C to cancel: '"
